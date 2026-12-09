@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>곰린더</title>
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <header class="top">
+      <a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">곰린더</a>
+      <h1 id="pageTitle"></h1>
+      <p id="pageSub" class="sub"></p>
+    </header>
+
+    <p id="message" class="message" hidden></p>
+
+    <!-- 일정 만들기 -->
+    <section id="createView" class="card" hidden>
+      <h2>새 일정 만들기</h2>
+      <form id="createForm" autocomplete="off">
+        <label>제목
+          <input id="cTitle" type="text" maxlength="60" required placeholder="예: 우미오토시 세션">
+        </label>
+        <div class="row">
+          <label>연도
+            <input id="cYear" type="number" min="2000" max="2100" required>
+          </label>
+          <label>월
+            <input id="cMonth" type="number" min="1" max="12" required>
+          </label>
+        </div>
+        <button id="createBtn" type="submit" class="primary">만들기</button>
+      </form>
+    </section>
+
+    <!-- 일정 화면 -->
+    <section id="eventView" hidden>
+      <div class="card share">
+        <span class="label">공유 링크</span>
+        <div class="row">
+          <input id="shareUrl" type="text" readonly>
+          <button id="copyBtn" type="button">복사</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row name-row">
+          <label class="grow">이름
+            <input id="nameInput" type="text" maxlength="20" placeholder="이름 또는 닉네임">
+          </label>
+          <button id="saveBtn" type="button" class="primary">저장</button>
+        </div>
+        <p id="saveStatus" class="status"></p>
+        <div class="auth-row">
+          <span id="authText" class="auth-text"></span>
+          <button id="googleBtn" type="button" hidden>Google로 로그인</button>
+          <button id="logoutBtn" type="button" hidden>로그아웃</button>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button id="tabMine" type="button" role="tab" class="tab active" aria-selected="true">내 가능 시간</button>
+        <button id="tabAll" type="button" role="tab" class="tab" aria-selected="false">전체 결과</button>
+      </div>
+
+      <p id="hint" class="hint"></p>
+      <div id="grid" class="grid"></div>
+
+      <div id="detail" class="card detail" hidden></div>
+
+      <div class="card">
+        <span class="label">참여자 <span id="peopleCount">0</span>명</span>
+        <p id="peopleList" class="people"></p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
