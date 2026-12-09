@@ -5,7 +5,7 @@ import {
   signInWithCredential, signOut
 } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
 import {
-  getFirestore, collection, doc, addDoc, getDoc, setDoc, deleteDoc, onSnapshot, serverTimestamp
+  getFirestore, collection, doc, addDoc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -56,11 +56,29 @@ export async function logOut() {
   return userInfo();
 }
 
-export async function createEvent({ title, year, month }) {
+export async function createEvent({ title, year, month, ownerUid }) {
   const ref = await addDoc(collection(db, "events"), {
-    title, year, month, createdAt: serverTimestamp()
+    title, year, month, ownerUid, createdAt: serverTimestamp()
   });
   return ref.id;
+}
+
+export function watchEvent(eventId, onData) {
+  return onSnapshot(doc(db, "events", eventId), (snap) => onData(snap.exists() ? snap.data() : null), () => {});
+}
+
+// 꾸미기 (일정을 만든 사람만 가능 — 규칙으로 제한)
+export async function updateTheme(eventId, theme) {
+  await updateDoc(doc(db, "events", eventId), { theme });
+}
+
+export async function saveBackground(eventId, data) {
+  await setDoc(doc(db, "backgrounds", eventId), { data });
+}
+
+export async function getBackground(eventId) {
+  const snap = await getDoc(doc(db, "backgrounds", eventId));
+  return snap.exists() ? snap.data().data : "";
 }
 
 export async function getEvent(eventId) {
@@ -76,9 +94,9 @@ export function watchResponses(eventId, onData, onError) {
   );
 }
 
-export async function saveResponse(eventId, uid, name, slots) {
+export async function saveResponse(eventId, uid, name, slots, memo) {
   await setDoc(doc(db, "events", eventId, "responses", uid), {
-    name, slots, updatedAt: serverTimestamp()
+    name, slots, memo, updatedAt: serverTimestamp()
   });
 }
 

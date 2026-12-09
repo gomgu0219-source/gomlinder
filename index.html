@@ -12,18 +12,16 @@
   <main id="app">
     <header class="top">
       <a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">곰린더</a>
-      <h1 id="pageTitle"></h1>
-      <p id="pageSub" class="sub"></p>
     </header>
 
     <p id="message" class="message" hidden></p>
 
     <!-- 일정 만들기 -->
-    <section id="createView" class="card" hidden>
+    <section id="createView" class="card narrow" hidden>
       <h2>새 일정 만들기</h2>
       <form id="createForm" autocomplete="off">
         <label>제목
-          <input id="cTitle" type="text" maxlength="60" required placeholder="예: 우미오토시 세션">
+          <input id="cTitle" type="text" maxlength="60" required placeholder="예: 곰구 곰돌곰돌">
         </label>
         <div class="row">
           <label>연도
@@ -39,42 +37,68 @@
 
     <!-- 일정 화면 -->
     <section id="eventView" hidden>
-      <div class="card share">
-        <span class="label">공유 링크</span>
-        <div class="row">
-          <input id="shareUrl" type="text" readonly>
-          <button id="copyBtn" type="button">복사</button>
-        </div>
+      <div class="title-box">
+        <h1 id="pageTitle"></h1>
+        <p id="pageSub" class="sub"></p>
+        <button id="themeToggle" type="button" class="theme-btn" hidden>꾸미기</button>
       </div>
 
-      <div class="card">
-        <div class="row name-row">
-          <label class="grow">이름
-            <input id="nameInput" type="text" maxlength="20" placeholder="이름 또는 닉네임">
+      <form id="themePanel" class="card panel" hidden>
+        <div class="theme-grid">
+          <label>모드
+            <select id="themeMode">
+              <option value="light">라이트</option>
+              <option value="dark">다크</option>
+            </select>
           </label>
-          <button id="saveBtn" type="button" class="primary">저장</button>
+          <label>포인트 색 <input id="themeAccent" type="color"></label>
+          <label>배경 색 <input id="themeBg" type="color"></label>
         </div>
-        <p id="saveStatus" class="status"></p>
-        <div class="auth-row">
-          <span id="authText" class="auth-text"></span>
-          <button id="googleBtn" type="button" hidden>Google로 로그인</button>
-          <button id="logoutBtn" type="button" hidden>로그아웃</button>
+        <label>배경 이미지 주소 <input id="themeImage" type="text" placeholder="https://… (비워 두면 없음)" autocomplete="off"></label>
+        <label>또는 이미지 파일 올리기 <input id="themeFile" type="file" accept="image/*"></label>
+        <p class="note">배경 이미지는 흐리게 깔립니다. 올린 이미지는 이 일정에 저장되며, 링크를 받은 모든 사람에게 같은 꾸미기가 보입니다.</p>
+        <p id="themeNote" class="status"></p>
+        <div class="row">
+          <button class="primary" type="submit">적용</button>
+          <button id="themeReset" type="button">기본값</button>
+          <button id="themeClose" type="button">닫기</button>
+        </div>
+      </form>
+
+      <div class="top-cards">
+        <div class="card">
+          <div class="row name-row">
+            <label class="grow">이름
+              <input id="nameInput" type="text" maxlength="20" placeholder="이름 또는 닉네임">
+            </label>
+            <button id="saveBtn" type="button" class="primary">저장</button>
+          </div>
+          <label class="memo-label">메모
+            <input id="memoInput" type="text" maxlength="100" placeholder="예: 곰구는 주말 저녁만 돼요">
+          </label>
+          <p id="saveStatus" class="status"></p>
+          <div class="auth-row">
+            <span id="authText" class="auth-text"></span>
+            <button id="googleBtn" type="button" hidden>Google로 로그인</button>
+            <button id="logoutBtn" type="button" hidden>로그아웃</button>
+          </div>
+        </div>
+
+        <div class="card share">
+          <span class="label">공유 링크</span>
+          <div class="row">
+            <input id="shareUrl" type="text" readonly>
+            <button id="copyBtn" type="button">복사</button>
+          </div>
         </div>
       </div>
 
-      <div class="tabs" role="tablist">
-        <button id="tabMine" type="button" role="tab" class="tab active" aria-selected="true">내 가능 시간</button>
-        <button id="tabAll" type="button" role="tab" class="tab" aria-selected="false">전체 결과</button>
-      </div>
+      <p class="hint">내 줄(이름 칸이 색칠된 줄)의 칸을 눌러 가능한 시간을 체크한 뒤 저장하세요. PC는 드래그로 여러 칸을 한 번에 체크할 수 있습니다. 판정 줄에는 전원 가능한 시간대가 표시되고, 없는 날은 회색이 됩니다.</p>
+      <div class="table-wrap"><table id="sheet" class="sheet"></table></div>
 
-      <p id="hint" class="hint"></p>
-      <div id="grid" class="grid"></div>
-
-      <div id="detail" class="card detail" hidden></div>
-
-      <div class="card">
-        <span class="label">참여자 <span id="peopleCount">0</span>명</span>
-        <p id="peopleList" class="people"></p>
+      <div class="card memo-card">
+        <span class="label">플레이어 메모</span>
+        <table id="memoTable" class="memo-table"></table>
       </div>
     </section>
   </main>
