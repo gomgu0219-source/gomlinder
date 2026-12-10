@@ -6,33 +6,62 @@
   <title>곰린더</title>
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main id="app">
     <header class="top">
-      <a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">곰린더</a>
+      <a class="brand" href="./"><img src="icon.png" alt="" width="34" height="34">곰린더</a>
+      <select id="langSelect" class="lang" aria-label="Language">
+        <option value="ko">한국어</option>
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+      </select>
     </header>
 
     <p id="message" class="message" hidden></p>
 
     <!-- 일정 만들기 -->
     <section id="createView" class="card narrow" hidden>
-      <h2>새 일정 만들기</h2>
+      <h2 data-i18n="create.title">새 일정 만들기</h2>
       <form id="createForm" autocomplete="off">
-        <label>제목
-          <input id="cTitle" type="text" maxlength="60" required placeholder="예: 곰구 곰돌곰돌">
+        <label><span data-i18n="create.name">제목</span>
+          <input id="cTitle" type="text" maxlength="60" required data-i18n-ph="create.ph" placeholder="예: 곰구 곰돌곰돌">
         </label>
         <div class="row">
-          <label>연도
+          <label><span data-i18n="create.year">연도</span>
             <input id="cYear" type="number" min="2000" max="2100" required>
           </label>
-          <label>월
+          <label><span data-i18n="create.month">월</span>
             <input id="cMonth" type="number" min="1" max="12" required>
           </label>
         </div>
-        <button id="createBtn" type="submit" class="primary">만들기</button>
+        <label><span data-i18n="create.pw">입장 비밀번호 (선택)</span>
+          <input id="cPw" type="password" maxlength="64" autocomplete="new-password" data-i18n-ph="create.pwPh">
+        </label>
+        <button id="createBtn" type="submit" class="primary" data-i18n="create.btn">만들기</button>
       </form>
+    </section>
+
+    <!-- 비밀번호 입력 -->
+    <section id="gateView" class="card narrow" hidden>
+      <h2 data-i18n="gate.title">비밀번호를 입력해 주세요</h2>
+      <form id="gateForm" autocomplete="off">
+        <div class="row">
+          <label class="grow"><span data-i18n="gate.ph">비밀번호</span>
+            <input id="gatePw" type="password" maxlength="64" autocomplete="current-password">
+          </label>
+          <button id="gateBtn" type="submit" class="primary" data-i18n="gate.btn">입장</button>
+        </div>
+        <p id="gateMsg" class="status"></p>
+      </form>
+    </section>
+
+    <!-- 내 일정 목록 -->
+    <section id="roomsView" class="card narrow" hidden>
+      <h2 data-i18n="rooms.title">내 일정 목록</h2>
+      <ul id="roomList" class="room-list"></ul>
     </section>
 
     <!-- 일정 화면 -->
@@ -40,64 +69,76 @@
       <div class="title-box">
         <h1 id="pageTitle"></h1>
         <p id="pageSub" class="sub"></p>
-        <button id="themeToggle" type="button" class="theme-btn" hidden>꾸미기</button>
+        <div class="owner-tools">
+          <button id="themeToggle" type="button" data-i18n="theme.btn" hidden>꾸미기</button>
+          <button id="deleteBtn" type="button" data-i18n="owner.delete" hidden>일정 삭제</button>
+        </div>
       </div>
 
       <form id="themePanel" class="card panel" hidden>
         <div class="theme-grid">
-          <label>모드
+          <label><span data-i18n="theme.mode">모드</span>
             <select id="themeMode">
-              <option value="light">라이트</option>
-              <option value="dark">다크</option>
+              <option value="light" data-i18n="theme.light">라이트</option>
+              <option value="dark" data-i18n="theme.dark">다크</option>
             </select>
           </label>
-          <label>포인트 색 <input id="themeAccent" type="color"></label>
-          <label>배경 색 <input id="themeBg" type="color"></label>
+          <label><span data-i18n="theme.accent">포인트 색</span> <input id="themeAccent" type="color"></label>
+          <label><span data-i18n="theme.bg">배경 색</span> <input id="themeBg" type="color"></label>
         </div>
-        <label>배경 이미지 주소 <input id="themeImage" type="text" placeholder="https://… (비워 두면 없음)" autocomplete="off"></label>
-        <label>또는 이미지 파일 올리기 <input id="themeFile" type="file" accept="image/*"></label>
-        <p class="note">배경 이미지는 흐리게 깔립니다. 올린 이미지는 이 일정에 저장되며, 링크를 받은 모든 사람에게 같은 꾸미기가 보입니다.</p>
+        <label><span data-i18n="theme.image">배경 이미지 주소</span> <input id="themeImage" type="text" placeholder="https://…" autocomplete="off"></label>
+        <label><span data-i18n="theme.file">또는 이미지 파일 올리기</span> <input id="themeFile" type="file" accept="image/*"></label>
+        <p class="note" data-i18n="theme.note"></p>
         <p id="themeNote" class="status"></p>
         <div class="row">
-          <button class="primary" type="submit">적용</button>
-          <button id="themeReset" type="button">기본값</button>
-          <button id="themeClose" type="button">닫기</button>
+          <button class="primary" type="submit" data-i18n="theme.apply">적용</button>
+          <button id="themeReset" type="button" data-i18n="theme.reset">기본값</button>
+          <button id="themeClose" type="button" data-i18n="theme.close">닫기</button>
         </div>
       </form>
 
       <div class="top-cards">
         <div class="card">
           <div class="row name-row">
-            <label class="grow">이름
-              <input id="nameInput" type="text" maxlength="20" placeholder="이름 또는 닉네임">
+            <label class="grow"><span data-i18n="me.name">이름</span>
+              <input id="nameInput" type="text" maxlength="20" data-i18n-ph="me.namePh">
             </label>
-            <button id="saveBtn" type="button" class="primary">저장</button>
+            <button id="saveBtn" type="button" class="primary" data-i18n="me.save">저장</button>
           </div>
-          <label class="memo-label">메모
-            <input id="memoInput" type="text" maxlength="100" placeholder="예: 곰구는 주말 저녁만 돼요">
+          <label class="memo-label"><span data-i18n="me.memo">메모</span>
+            <input id="memoInput" type="text" maxlength="100" data-i18n-ph="me.memoPh">
           </label>
+          <div class="load-row">
+            <button id="loadBtn" type="button" data-i18n="load.btn">내 저장 일정 불러오기</button>
+            <span class="note" data-i18n="load.note"></span>
+          </div>
           <p id="saveStatus" class="status"></p>
           <div class="auth-row">
             <span id="authText" class="auth-text"></span>
-            <button id="googleBtn" type="button" hidden>Google로 로그인</button>
-            <button id="logoutBtn" type="button" hidden>로그아웃</button>
+            <button id="googleBtn" type="button" data-i18n="auth.googleBtn" hidden>Google로 로그인</button>
+            <button id="logoutBtn" type="button" data-i18n="auth.logout" hidden>로그아웃</button>
           </div>
         </div>
 
         <div class="card share">
-          <span class="label">공유 링크</span>
+          <span class="label" data-i18n="share.label">공유 링크</span>
           <div class="row">
             <input id="shareUrl" type="text" readonly>
-            <button id="copyBtn" type="button">복사</button>
+            <button id="copyBtn" type="button" data-i18n="share.copy">복사</button>
           </div>
         </div>
       </div>
 
-      <p class="hint">내 줄(이름 칸이 색칠된 줄)의 칸을 눌러 가능한 시간을 체크한 뒤 저장하세요. PC는 드래그로 여러 칸을 한 번에 체크할 수 있습니다. 판정 줄에는 전원 가능한 시간대가 표시되고, 없는 날은 회색이 됩니다.</p>
+      <p class="hint" data-i18n="hint"></p>
+      <div class="sheet-tools">
+        <button id="noteModeBtn" type="button" aria-pressed="false" data-i18n="note.mode">✎ 칸 메모</button>
+        <span id="noteModeHint" class="note"></span>
+      </div>
       <div class="table-wrap"><table id="sheet" class="sheet"></table></div>
+      <div id="notePop" class="note-pop" hidden></div>
 
       <div class="card memo-card">
-        <span class="label">플레이어 메모</span>
+        <span class="label" data-i18n="memo.label">플레이어 메모</span>
         <table id="memoTable" class="memo-table"></table>
       </div>
     </section>

@@ -30,8 +30,10 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow list: if false;
       allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['title', 'year', 'month', 'ownerUid', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['title', 'year', 'month', 'ownerUid', 'gate', 'createdAt'])
         && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.get('gate', '') is string
+        && request.resource.data.get('gate', '').size() <= 40
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 1
         && request.resource.data.title.size() <= 60
@@ -47,15 +49,16 @@ service cloud.firestore {
         && resource.data.get('ownerUid', '') == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['theme'])
         && validTheme(request.resource.data.theme);
-      allow delete: if false;
+      // 만든 사람만 일정 삭제
+      allow delete: if request.auth != null && resource.data.get('ownerUid', '') == request.auth.uid;
 
-      // 응답: 본인(uid) 문서만 작성·수정·삭제 가능
+      // 응답: 본인(uid) 문서만 작성·수정 가능, 삭제는 본인 또는 일정 만든 사람
       match /responses/{uid} {
         allow read: if request.auth != null;
         allow create, update: if request.auth != null
           && request.auth.uid == uid
           && exists(/databases/$(database)/documents/events/$(eventId))
-          && request.resource.data.keys().hasOnly(['name', 'slots', 'memo', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['name', 'slots', 'memo', 'notes', 'updatedAt'])
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 1
           && request.resource.data.name.size() <= 20
@@ -63,8 +66,10 @@ service cloud.firestore {
           && request.resource.data.slots.size() <= 124
           && request.resource.data.get('memo', '') is string
           && request.resource.data.get('memo', '').size() <= 100
+          && request.resource.data.get('notes', {}) is map
+          && request.resource.data.get('notes', {}).size() <= 124
           && request.resource.data.updatedAt == request.time;
-        allow delete: if request.auth != null && request.auth.uid == uid;
+        allow delete: if request.auth != null && (request.auth.uid == uid || isOwner(eventId));
       }
     }
 
@@ -75,6 +80,37 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['data'])
         && request.resource.data.data is string
         && request.resource.data.data.size() < 950000;
+      allow delete: if isOwner(eventId);
+    }
+
+    // 비밀번호 일정의 입구: 소금값만 담음 (실제 일정 위치는 비밀번호로 계산)
+    match /gates/{gateId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['salt', 'ownerUid', 'createdAt'])
+        && request.resource.data.salt is string
+        && request.resource.data.salt.size() >= 16
+        && request.resource.data.salt.size() <= 64
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // 내 보관함(불가능 시간·일정 목록): 본인만 읽고 쓸 수 있음
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'avail', 'rooms', 'updatedAt'])
+        && request.resource.data.get('name', '') is string
+        && request.resource.data.get('name', '').size() <= 20
+        && request.resource.data.get('avail', {}) is map
+        && request.resource.data.get('avail', {}).size() <= 60
+        && request.resource.data.get('rooms', {}) is map
+        && request.resource.data.get('rooms', {}).size() <= 100
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 

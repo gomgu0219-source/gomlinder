@@ -1,11 +1,11 @@
 import { firebaseConfig } from "./firebase-config.js";
+import { t, getLang, setLang, applyStatic } from "./i18n.js";
 
-const SLOTS = ["아침", "낮", "저녁", "새벽"];
-const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+const SLOT_COUNT = 4; // 아침·낮·저녁·새벽
 
-// 꾸미기 (곰구박스와 같은 기본 색)
-const THEME_BG = { dark: "#24484f", light: "#fbe8da" };
-const DEFAULT_THEME = { mode: "light", accent: "#64a2ad", bg: THEME_BG.light, bgImage: "" };
+// 꾸미기 (기본 팔레트: 곰구 코코아)
+const THEME_BG = { dark: "#2a221e", light: "#fbf6f0" };
+const DEFAULT_THEME = { mode: "light", accent: "#c98a5e", bg: THEME_BG.light, bgImage: "" };
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const IMAGE_RE = /^https:\/\/[^\s"'()\\<>]+$/;
 const UPLOAD_RE = /^upload:[a-z0-9]{4,16}$/;
@@ -16,11 +16,15 @@ const state = {
   store: null,
   uid: null,
   isGoogle: false,
-  eventId: null,
+  eventId: null,         // 실제 일정 문서 ID
+  linkId: null,          // 주소(?e=)에 들어간 ID (비밀번호 일정이면 입구 ID)
   event: null,
-  mine: new Set(),       // 내가 체크한 칸 ("일-칸번호")
+  mine: new Set(),       // 내가 불가능으로 체크한 칸 ("일-칸번호")
+  myNotes: {},           // 내 칸 메모 { "일-칸번호": "메모" }
+  noteMode: false,       // 칸 메모 모드
   responses: [],         // [{uid, name, slots, memo}]
   dirty: false,
+  rooms: null,           // 첫 화면의 내 일정 목록
 };
 
 /* ---------- 공통 ---------- */
@@ -29,6 +33,12 @@ function showMessage(text) {
   const m = $("message");
   m.textContent = text;
   m.hidden = !text;
+  m.dataset.key = "";
+}
+
+function showMsgKey(key) {
+  showMessage(t(key));
+  $("message").dataset.key = key;
 }
 
 function daysInMonth(year, month) {
@@ -42,6 +52,10 @@ function el(tag, cls, text) {
   return e;
 }
 
+function ymKey() {
+  return `${state.event.year}-${String(state.event.month).padStart(2, "0")}`;
+}
+
 function randomId(n) {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
   const buf = crypto.getRandomValues(new Uint8Array(n));
@@ -50,8 +64,8 @@ function randomId(n) {
 
 /* ---------- 꾸미기 ---------- */
 
-function sanitizeTheme(t) {
-  const x = t || {};
+function sanitizeTheme(th) {
+  const x = th || {};
   const mode = x.mode === "dark" ? "dark" : "light";
   return {
     mode,
@@ -66,7 +80,7 @@ function sanitizeTheme(t) {
 function onAccent(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#234449" : "#fbe8da";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#3d302b" : "#fffaf5";
 }
 
 const bgCache = new Map();
@@ -84,16 +98,16 @@ async function backgroundUrl(marker) {
   }
 }
 
-async function applyTheme(t) {
-  const key = JSON.stringify(t);
+async function applyTheme(th) {
+  const key = JSON.stringify(th);
   if (key === appliedTheme) return;
   appliedTheme = key;
   const root = document.documentElement;
-  root.dataset.mode = t.mode;
-  root.style.setProperty("--accent", t.accent);
-  root.style.setProperty("--on-accent", onAccent(t.accent));
-  root.style.setProperty("--bg", t.bg);
-  let url = t.bgImage;
+  root.dataset.mode = th.mode;
+  root.style.setProperty("--accent", th.accent);
+  root.style.setProperty("--on-accent", onAccent(th.accent));
+  root.style.setProperty("--bg", th.bg);
+  let url = th.bgImage;
   if (url.startsWith("upload:")) url = await backgroundUrl(url);
   if (key !== appliedTheme) return; // 그 사이 다른 꾸미기로 바뀜
   // https 주소(따옴표·괄호·공백 없음) 또는 올린 이미지(data:image)만 들어옴
@@ -101,14 +115,14 @@ async function applyTheme(t) {
   document.body.classList.toggle("has-image", !!url);
 }
 
-function fillThemeForm(t) {
-  $("themeMode").value = t.mode;
-  $("themeAccent").value = t.accent;
-  $("themeBg").value = t.bg;
-  const isUpload = t.bgImage.startsWith("upload:");
-  $("themeImage").value = isUpload ? "" : t.bgImage;
-  $("themeImage").dataset.upload = isUpload ? t.bgImage : "";
-  $("themeImage").placeholder = isUpload ? "(올린 이미지 사용 중 — 주소를 넣으면 바뀝니다)" : "https://… (비워 두면 없음)";
+function fillThemeForm(th) {
+  $("themeMode").value = th.mode;
+  $("themeAccent").value = th.accent;
+  $("themeBg").value = th.bg;
+  const isUpload = th.bgImage.startsWith("upload:");
+  $("themeImage").value = isUpload ? "" : th.bgImage;
+  $("themeImage").dataset.upload = isUpload ? th.bgImage : "";
+  $("themeImage").placeholder = isUpload ? t("theme.usingUpload") : t("theme.imagePh");
 }
 
 function readThemeForm() {
@@ -140,7 +154,7 @@ function bindThemePanel() {
     const theme = readThemeForm();
     const note = $("themeNote");
     if ($("themeImage").value.trim() && !theme.bgImage) {
-      note.textContent = "이미지 주소는 https로 시작하는 링크만 쓸 수 있습니다.";
+      note.textContent = t("theme.badUrl");
       return;
     }
     try {
@@ -150,7 +164,7 @@ function bindThemePanel() {
       note.textContent = "";
     } catch (err) {
       console.error(err);
-      note.textContent = "꾸미기를 저장하지 못했습니다.";
+      note.textContent = t("theme.saveFail");
     }
   });
 }
@@ -162,7 +176,7 @@ async function uploadBackground() {
   const file = input.files && input.files[0];
   input.value = "";
   if (!file) return;
-  if (!/^image\//.test(file.type)) { note.textContent = "이미지 파일만 올릴 수 있습니다."; return; }
+  if (!/^image\//.test(file.type)) { note.textContent = t("theme.onlyImage"); return; }
   try {
     const img = await createImageBitmap(file);
     const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
@@ -175,19 +189,86 @@ async function uploadBackground() {
       data = canvas.toDataURL("image/jpeg", q);
       if (data.length < 900000) break;
     }
-    if (data.length >= 900000) { note.textContent = "이미지가 너무 큽니다. 더 작은 이미지를 골라 주세요."; return; }
+    if (data.length >= 900000) { note.textContent = t("theme.tooBig"); return; }
     await state.store.saveBackground(state.eventId, data);
     const marker = "upload:" + randomId(8);
     bgCache.set(marker, data);
     $("themeImage").value = "";
     $("themeImage").dataset.upload = marker;
-    $("themeImage").placeholder = "(올린 이미지 사용 중 — 주소를 넣으면 바뀝니다)";
+    $("themeImage").placeholder = t("theme.usingUpload");
     previewTheme();
-    note.textContent = "이미지를 올렸습니다. 적용을 누르면 모두에게 보입니다.";
+    note.textContent = t("theme.uploaded");
   } catch (err) {
     console.error(err);
-    note.textContent = "이미지를 올리지 못했습니다.";
+    note.textContent = t("theme.uploadFail");
   }
+}
+
+/* ---------- 내 일정 목록 ---------- */
+
+async function initRoomsView() {
+  $("roomsView").hidden = false;
+  try {
+    const data = await state.store.getMyAvail(state.uid);
+    state.rooms = (data && data.rooms) || {};
+  } catch (err) {
+    console.error(err);
+    state.rooms = {};
+  }
+  renderRooms();
+}
+
+function renderRooms() {
+  if (!state.rooms) return;
+  const list = $("roomList");
+  list.textContent = "";
+  const items = Object.entries(state.rooms)
+    .filter(([id, r]) => /^[A-Za-z0-9]{1,40}$/.test(id) && r && typeof r === "object")
+    .sort((a, b) => (Number(b[1].at) || 0) - (Number(a[1].at) || 0))
+    .slice(0, 100);
+  if (!items.length) {
+    list.appendChild(el("li", "empty", t("rooms.empty")));
+    return;
+  }
+  for (const [id, r] of items) {
+    const li = el("li");
+    const a = el("a", "", typeof r.t === "string" ? r.t : id);
+    a.href = `${location.pathname}?e=${encodeURIComponent(id)}`;
+    if (Number.isInteger(r.y) && Number.isInteger(r.m)) a.appendChild(el("span", "ym", t("ym", r.y, r.m)));
+    li.appendChild(a);
+    if (r.o) li.appendChild(el("span", "tag", t("rooms.owner")));
+    if (r.s) li.appendChild(el("span", "tag", t("rooms.saved")));
+    const rm = el("button", "rm", "×");
+    rm.type = "button";
+    rm.title = t("rooms.remove");
+    rm.setAttribute("aria-label", t("rooms.remove"));
+    rm.addEventListener("click", async () => {
+      rm.disabled = true;
+      try {
+        await state.store.removeRoom(state.uid, id);
+        delete state.rooms[id];
+        renderRooms();
+      } catch (err) {
+        console.error(err);
+        rm.disabled = false;
+      }
+    });
+    li.appendChild(rm);
+    list.appendChild(li);
+  }
+}
+
+function roomInfo(extra) {
+  const ev = state.event;
+  const info = { t: ev.title, y: ev.year, m: ev.month, at: Date.now(), o: ev.ownerUid === state.uid, ...extra };
+  if (state.eventId !== state.linkId) info.k = state.eventId; // 비밀번호 일정의 실제 위치 (본인만 읽을 수 있는 보관함)
+  return info;
+}
+
+// 다녀온 일정을 내 목록에 기록
+function recordVisit(extra) {
+  const ev = state.event;
+  state.store.recordRoom(state.uid, state.linkId, roomInfo(extra)).catch((err) => console.error(err));
 }
 
 /* ---------- 일정 만들기 ---------- */
@@ -204,19 +285,28 @@ function initCreateView() {
     const title = $("cTitle").value.trim();
     const year = Number($("cYear").value);
     const month = Number($("cMonth").value);
+    const password = $("cPw").value;
 
-    if (!title || title.length > 60) return showMessage("제목을 1~60자로 입력해 주세요.");
-    if (!Number.isInteger(year) || year < 2000 || year > 2100) return showMessage("연도를 2000~2100 사이로 입력해 주세요.");
-    if (!Number.isInteger(month) || month < 1 || month > 12) return showMessage("월을 1~12 사이로 입력해 주세요.");
+    if (!title || title.length > 60) return showMsgKey("val.title");
+    if (password && password.length < 4) return showMsgKey("create.pwShort");
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) return showMsgKey("val.year");
+    if (!Number.isInteger(month) || month < 1 || month > 12) return showMsgKey("val.month");
 
     showMessage("");
     $("createBtn").disabled = true;
     try {
-      const id = await state.store.createEvent({ title, year, month, ownerUid: state.uid });
+      let id;
+      if (password) {
+        const r = await state.store.createGatedEvent({ title, year, month, ownerUid: state.uid, password });
+        rememberKey(r.linkId, r.eventId);
+        id = r.linkId;
+      } else {
+        id = await state.store.createEvent({ title, year, month, ownerUid: state.uid });
+      }
       location.href = `${location.pathname}?e=${encodeURIComponent(id)}`;
     } catch (err) {
       console.error(err);
-      showMessage("일정을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      showMsgKey("create.fail");
       $("createBtn").disabled = false;
     }
   });
@@ -224,17 +314,93 @@ function initCreateView() {
 
 /* ---------- 일정 화면 ---------- */
 
+// 비밀번호 일정: 이 브라우저에서 한 번 통과하면 기억 (실제 일정 ID 보관)
+const KEYS = "gomlinder-keys";
+function rememberKey(linkId, eventId) {
+  try {
+    const m = JSON.parse(localStorage.getItem(KEYS) || "{}");
+    m[linkId] = eventId;
+    localStorage.setItem(KEYS, JSON.stringify(m));
+  } catch { /* 저장소를 못 쓰는 환경 */ }
+}
+function forgetKey(linkId) {
+  try {
+    const m = JSON.parse(localStorage.getItem(KEYS) || "{}");
+    delete m[linkId];
+    localStorage.setItem(KEYS, JSON.stringify(m));
+  } catch { /* 무시 */ }
+}
+async function knownKey(linkId) {
+  try {
+    const m = JSON.parse(localStorage.getItem(KEYS) || "{}");
+    if (typeof m[linkId] === "string") return m[linkId];
+  } catch { /* 무시 */ }
+  try {
+    const data = await state.store.getMyAvail(state.uid);
+    const k = data && data.rooms && data.rooms[linkId] && data.rooms[linkId].k;
+    if (typeof k === "string" && /^[0-9a-f]{40}$/.test(k)) return k;
+  } catch { /* 무시 */ }
+  return null;
+}
+
+// 비밀번호를 받아 실제 일정을 찾음
+function askPassword(linkId, gate) {
+  return new Promise((resolve) => {
+    applyTheme(DEFAULT_THEME);
+    $("gateView").hidden = false;
+    $("gatePw").focus();
+    $("gateForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = $("gatePw").value;
+      if (!pw) return;
+      $("gateBtn").disabled = true;
+      try {
+        const id = await state.store.deriveEventId(linkId, gate.salt, pw);
+        const ev = await state.store.getEvent(id);
+        if (ev) {
+          $("gateView").hidden = true;
+          resolve({ id, ev });
+        } else {
+          $("gateMsg").textContent = t("gate.wrong");
+        }
+      } catch (err) {
+        console.error(err);
+        $("gateMsg").textContent = t("gate.wrong");
+      } finally {
+        $("gateBtn").disabled = false;
+      }
+    });
+  });
+}
+
 async function initEventView() {
   let ev;
   try {
-    ev = await state.store.getEvent(state.eventId);
+    ev = await state.store.getEvent(state.linkId);
+    if (ev) {
+      state.eventId = state.linkId;
+    } else {
+      const gate = await state.store.getGate(state.linkId);
+      if (gate && typeof gate.salt === "string") {
+        let id = await knownKey(state.linkId);
+        if (id) ev = await state.store.getEvent(id);
+        if (!ev) {
+          forgetKey(state.linkId);
+          const r = await askPassword(state.linkId, gate);
+          id = r.id;
+          ev = r.ev;
+        }
+        state.eventId = id;
+        rememberKey(state.linkId, id);
+      }
+    }
   } catch (err) {
     console.error(err);
-    return showMessage("일정을 불러오지 못했습니다.");
+    return showMsgKey("msg.eventFail");
   }
   if (!ev) {
     applyTheme(DEFAULT_THEME);
-    showMessage("존재하지 않는 일정입니다.");
+    showMsgKey("msg.noEvent");
     return;
   }
   state.event = ev;
@@ -242,21 +408,26 @@ async function initEventView() {
 
   document.title = `${ev.title} - 곰린더`;
   $("pageTitle").textContent = ev.title;
-  $("pageSub").textContent = `${ev.year}년 ${ev.month}월`;
+  $("pageSub").textContent = t("ym", ev.year, ev.month);
   $("shareUrl").value = location.href;
   $("eventView").hidden = false;
   $("themeToggle").hidden = ev.ownerUid !== state.uid;
+  $("deleteBtn").hidden = ev.ownerUid !== state.uid;
 
   $("copyBtn").addEventListener("click", copyLink);
+  $("deleteBtn").addEventListener("click", deleteEvent);
   $("saveBtn").addEventListener("click", save);
   $("nameInput").addEventListener("input", () => setDirty(true));
   $("memoInput").addEventListener("input", () => setDirty(true));
   $("googleBtn").addEventListener("click", googleLogin);
   $("logoutBtn").addEventListener("click", logout);
+  $("loadBtn").addEventListener("click", loadMine);
   bindThemePanel();
   bindSheetInput();
+  bindNotes();
   renderAuth();
   render();
+  recordVisit({});
 
   // 꾸미기가 바뀌면 바로 반영 (꾸미기 창을 연 동안은 미리보기 유지)
   state.store.watchEvent(state.eventId, (data) => {
@@ -277,13 +448,14 @@ async function initEventView() {
           $("nameInput").value = me.name;
           $("memoInput").value = me.memo || "";
           state.mine = new Set(me.slots);
+          state.myNotes = cleanNotes(me.notes);
         }
       }
       render();
     },
     (err) => {
       console.error(err);
-      showMessage("응답을 불러오지 못했습니다.");
+      showMsgKey("msg.respFail");
     }
   );
 }
@@ -292,13 +464,14 @@ async function initEventView() {
 function peopleList() {
   const others = state.responses
     .filter((r) => r.uid !== state.uid)
-    .map((r) => ({ uid: r.uid, name: r.name, memo: r.memo || "", slots: new Set(r.slots || []), isMe: false }))
+    .map((r) => ({ uid: r.uid, name: r.name, memo: r.memo || "", slots: new Set(r.slots || []), notes: cleanNotes(r.notes), isMe: false }))
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
   const me = {
     uid: state.uid,
-    name: $("nameInput").value.trim() || "나",
+    name: $("nameInput").value.trim() || t("me.fallback"),
     memo: $("memoInput").value.trim(),
     slots: state.mine,
+    notes: state.myNotes,
     isMe: true,
   };
   const meCounts = state.mine.size > 0 || state.responses.some((r) => r.uid === state.uid);
@@ -311,12 +484,12 @@ function render() {
   const days = daysInMonth(year, month);
   const { rows, voters } = peopleList();
 
-  // 날짜별 판정: 전원이 가능한 시간대
+  // 날짜별 판정: 아무도 불가능 체크를 하지 않은(전원 가능한) 시간대
   const verdict = [];
   for (let d = 1; d <= days; d++) {
     if (!voters.length) { verdict[d] = { text: "", no: false }; continue; }
-    const ok = SLOTS.filter((_, s) => voters.every((p) => p.slots.has(`${d}-${s}`)));
-    verdict[d] = ok.length ? { text: ok.join("\n"), no: false } : { text: "불가", no: true };
+    const ok = t("slots").filter((_, s) => voters.every((p) => !p.slots.has(`${d}-${s}`)));
+    verdict[d] = ok.length ? { text: ok.join("\n"), no: false } : { text: t("verdict.none"), no: true };
   }
   const wdOf = (d) => new Date(year, month - 1, d).getDay();
   const dayCls = (d) => (wdOf(d) === 6 ? " sat" : wdOf(d) === 0 ? " sun" : "") + (verdict[d].no ? " no" : "");
@@ -326,19 +499,19 @@ function render() {
   const thead = el("thead");
 
   const r1 = el("tr", "days");
-  const h1 = el("th", "c-head", `${year}년 ${month}월`);
+  const h1 = el("th", "c-head", t("ym", year, month));
   h1.colSpan = 2;
   r1.appendChild(h1);
   for (let d = 1; d <= days; d++) r1.appendChild(el("th", "d" + dayCls(d), String(d)));
 
   const r2 = el("tr", "wd");
-  const h2 = el("th", "c-head", "요일");
+  const h2 = el("th", "c-head", t("table.weekday"));
   h2.colSpan = 2;
   r2.appendChild(h2);
-  for (let d = 1; d <= days; d++) r2.appendChild(el("th", "d" + dayCls(d), WEEKDAYS[wdOf(d)]));
+  for (let d = 1; d <= days; d++) r2.appendChild(el("th", "d" + dayCls(d), t("weekdays")[wdOf(d)]));
 
   const r3 = el("tr", "verdict");
-  const h3 = el("th", "c-head", "판정");
+  const h3 = el("th", "c-head", t("table.verdict"));
   h3.colSpan = 2;
   r3.appendChild(h3);
   for (let d = 1; d <= days; d++) r3.appendChild(el("td", "d" + (verdict[d].no ? " no" : ""), verdict[d].text));
@@ -347,11 +520,18 @@ function render() {
 
   const tbody = el("tbody");
   for (const p of rows) {
-    SLOTS.forEach((slotName, s) => {
+    t("slots").forEach((slotName, s) => {
       const tr = el("tr", s === 0 ? "first" : "");
       if (s === 0) {
-        const nameCell = el("th", "c-name" + (p.isMe ? " me" : ""), p.name);
-        nameCell.rowSpan = SLOTS.length;
+        const nameCell = el("th", "c-name" + (p.isMe ? " me" : ""));
+        nameCell.appendChild(el("span", "", p.name));
+        nameCell.rowSpan = SLOT_COUNT;
+        if (!p.isMe && state.event.ownerUid === state.uid) {
+          const kick = el("button", "kick", t("owner.kick"));
+          kick.type = "button";
+          kick.addEventListener("click", () => kickPerson(p));
+          nameCell.appendChild(kick);
+        }
         tr.appendChild(nameCell);
       }
       tr.appendChild(el("th", "c-slot", slotName));
@@ -359,6 +539,12 @@ function render() {
         const key = `${d}-${s}`;
         const td = el("td", "box" + (p.slots.has(key) ? " on" : "") + (p.isMe ? " edit" : "") + (verdict[d].no ? " no" : ""));
         if (p.isMe) td.dataset.key = key;
+        const note = p.notes[key];
+        if (note) {
+          td.classList.add("has-note");
+          td.title = `${p.name}: ${note}`;
+          td.noteInfo = { name: p.name, text: note };
+        }
         td.appendChild(el("span", "chk"));
         tr.appendChild(td);
       }
@@ -373,7 +559,7 @@ function render() {
   const memoRows = rows.filter((p) => !p.isMe || voters.includes(p) || p.memo);
   if (!memoRows.length) {
     const tr = el("tr");
-    const td = el("td", "empty", "아직 참여자가 없습니다.");
+    const td = el("td", "empty", t("memo.empty"));
     td.colSpan = 2;
     tr.appendChild(td);
     memo.appendChild(tr);
@@ -383,6 +569,124 @@ function render() {
     tr.append(el("th", "", p.name), el("td", "", p.memo));
     memo.appendChild(tr);
   }
+}
+
+/* ---------- 만든 사람 전용: 삭제·빼기 ---------- */
+
+async function deleteEvent() {
+  if (!confirm(t("owner.deleteConfirm"))) return;
+  const btn = $("deleteBtn");
+  btn.disabled = true;
+  try {
+    await state.store.deleteEventAll(state.eventId, state.event.gate || "");
+    try { await state.store.removeRoom(state.uid, state.linkId); } catch { /* 목록에 없음 */ }
+    forgetKey(state.linkId);
+    location.href = location.pathname;
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    $("saveStatus").textContent = t("owner.deleteFail");
+  }
+}
+
+async function kickPerson(p) {
+  if (!confirm(t("owner.kickConfirm", p.name))) return;
+  try {
+    await state.store.deleteResponse(state.eventId, p.uid);
+  } catch (err) {
+    console.error(err);
+    $("saveStatus").textContent = t("owner.kickFail");
+  }
+}
+
+/* ---------- 칸 메모 ---------- */
+
+// 저장된 칸 메모 정리 (형식이 맞는 칸, 40자까지만)
+function cleanNotes(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (/^\d{1,2}-[0-3]$/.test(k) && typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 40);
+  }
+  return out;
+}
+
+function setNoteMode(on) {
+  state.noteMode = on;
+  const btn = $("noteModeBtn");
+  btn.classList.toggle("active", on);
+  btn.setAttribute("aria-pressed", String(on));
+  $("noteModeHint").textContent = on ? t("note.modeOn") : t("note.modeOff");
+  $("sheet").classList.toggle("note-mode", on);
+  hideNotePop();
+}
+
+function hideNotePop() {
+  $("notePop").hidden = true;
+}
+
+function placeNotePop(cell) {
+  const pop = $("notePop");
+  pop.hidden = false;
+  const r = cell.getBoundingClientRect();
+  const w = pop.offsetWidth;
+  const left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - w - 8));
+  pop.style.left = `${left}px`;
+  pop.style.top = `${r.bottom + window.scrollY + 4}px`;
+}
+
+// 다른 사람(또는 내) 칸 메모 보기
+function showNote(cell) {
+  const pop = $("notePop");
+  pop.textContent = "";
+  pop.appendChild(el("strong", "", cell.noteInfo.name));
+  pop.appendChild(el("p", "", cell.noteInfo.text));
+  placeNotePop(cell);
+}
+
+// 내 칸 메모 쓰기
+function editNote(cell) {
+  const key = cell.dataset.key;
+  const pop = $("notePop");
+  pop.textContent = "";
+  const input = el("input");
+  input.type = "text";
+  input.maxLength = 40;
+  input.placeholder = t("note.ph");
+  input.value = state.myNotes[key] || "";
+  const row = el("div", "row");
+  const ok = el("button", "primary", t("note.ok"));
+  const del = el("button", "", t("note.del"));
+  const close = el("button", "", t("note.close"));
+  for (const b of [ok, del, close]) b.type = "button";
+  const commit = (text) => {
+    const v = text.trim().slice(0, 40);
+    if (v) state.myNotes[key] = v; else delete state.myNotes[key];
+    hideNotePop();
+    setDirty(true);
+  };
+  ok.addEventListener("click", () => commit(input.value));
+  del.addEventListener("click", () => commit(""));
+  close.addEventListener("click", hideNotePop);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); commit(input.value); }
+    if (e.key === "Escape") hideNotePop();
+  });
+  row.append(ok, del, close);
+  pop.append(input, row);
+  placeNotePop(cell);
+  input.focus();
+}
+
+function bindNotes() {
+  $("noteModeBtn").addEventListener("click", () => setNoteMode(!state.noteMode));
+  document.addEventListener("click", (e) => {
+    const pop = $("notePop");
+    if (pop.hidden || pop.contains(e.target) || (e.target.closest && e.target.closest("td.box"))) return;
+    hideNotePop();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideNotePop(); });
+  setNoteMode(false);
 }
 
 /* 마우스: 누른 채 끌어서 칠하기 / 터치: 탭으로 한 칸씩 (스크롤 방해 안 함) */
@@ -404,7 +708,7 @@ function bindSheetInput() {
 
   table.addEventListener("pointerdown", (e) => {
     lastDownType = e.pointerType || "mouse";
-    if (lastDownType === "touch") return;
+    if (lastDownType === "touch" || state.noteMode) return;
     const cell = editCell(e.target);
     if (!cell || e.button !== 0) return;
     e.preventDefault();
@@ -424,11 +728,23 @@ function bindSheetInput() {
   document.addEventListener("pointercancel", stop);
 
   table.addEventListener("click", (e) => {
+    const box = e.target.closest ? e.target.closest("td.box") : null;
+    if (!box) return;
+    // 칸 메모 모드: 내 칸은 메모 쓰기, 다른 사람 칸은 메모 보기
+    if (state.noteMode) {
+      if (box.dataset.key) editNote(box);
+      else if (box.noteInfo) showNote(box);
+      return;
+    }
+    // 다른 사람 칸: 메모가 있으면 보기
+    if (!box.dataset.key) {
+      if (box.noteInfo) showNote(box); else hideNotePop();
+      return;
+    }
+    hideNotePop();
     if (lastDownType !== "touch") return; // 마우스는 pointerdown에서 처리됨
-    const cell = editCell(e.target);
-    if (!cell) return;
-    paintOn = !state.mine.has(cell.dataset.key);
-    apply(cell.dataset.key);
+    paintOn = !state.mine.has(box.dataset.key);
+    apply(box.dataset.key);
   });
 }
 
@@ -436,7 +752,7 @@ function setDirty(v) {
   state.dirty = v;
   const s = $("saveStatus");
   s.classList.toggle("dirty", v);
-  s.textContent = v ? "저장하지 않은 변경 사항이 있습니다." : "";
+  s.textContent = v ? t("save.dirty") : "";
   render();
 }
 
@@ -444,38 +760,69 @@ async function save() {
   const name = $("nameInput").value.trim();
   const memo = $("memoInput").value.trim();
   if (!name) {
-    $("saveStatus").textContent = "이름을 입력해 주세요.";
+    $("saveStatus").textContent = t("save.needName");
     $("nameInput").focus();
     return;
   }
   if (name.length > 20) {
-    $("saveStatus").textContent = "이름은 20자 이하로 입력해 주세요.";
+    $("saveStatus").textContent = t("save.nameLong");
     return;
   }
   if (memo.length > 100) {
-    $("saveStatus").textContent = "메모는 100자 이하로 입력해 주세요.";
+    $("saveStatus").textContent = t("save.memoLong");
     return;
   }
   $("saveBtn").disabled = true;
   try {
     const slots = [...state.mine].sort();
-    await state.store.saveResponse(state.eventId, state.uid, name, slots, memo);
+    await state.store.saveResponse(state.eventId, state.uid, name, slots, memo, cleanNotes(state.myNotes));
     setDirty(false);
-    $("saveStatus").textContent = "저장했습니다.";
+    $("saveStatus").textContent = t("save.ok");
+    // 다른 일정에서 불러올 수 있게 내 보관함에도 저장
+    try {
+      await state.store.saveMyAvail(state.uid, { [ymKey()]: slots }, name, {
+        [state.linkId]: roomInfo({ s: true }),
+      });
+    } catch (err) {
+      console.error(err);
+    }
   } catch (err) {
     console.error(err);
-    $("saveStatus").textContent = "저장하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    $("saveStatus").textContent = t("save.fail");
   } finally {
     $("saveBtn").disabled = false;
+  }
+}
+
+// 다른 일정에서 저장한 같은 달의 내 불가능 시간 불러오기
+async function loadMine() {
+  const status = $("saveStatus");
+  const btn = $("loadBtn");
+  btn.disabled = true;
+  try {
+    const data = await state.store.getMyAvail(state.uid);
+    const saved = data && data.avail && data.avail[ymKey()];
+    if (!Array.isArray(saved) || !saved.length) {
+      status.textContent = t("load.none");
+      return;
+    }
+    const days = daysInMonth(state.event.year, state.event.month);
+    state.mine = new Set(saved.filter((k) => typeof k === "string" && /^\d{1,2}-[0-3]$/.test(k) && Number(k.split("-")[0]) <= days));
+    if (!$("nameInput").value.trim() && typeof data.name === "string") $("nameInput").value = data.name.slice(0, 20);
+    setDirty(true);
+    status.textContent = t("load.ok");
+  } catch (err) {
+    console.error(err);
+    status.textContent = t("load.fail");
+  } finally {
+    btn.disabled = false;
   }
 }
 
 /* ---------- 로그인 ---------- */
 
 function renderAuth() {
-  $("authText").textContent = state.isGoogle
-    ? "Google 계정으로 로그인됨 (다른 기기에서도 같은 응답 유지)"
-    : "로그인 없이 참여 중 (이 브라우저에서만 내 응답 수정 가능)";
+  $("authText").textContent = state.isGoogle ? t("auth.google") : t("auth.anon");
   $("googleBtn").hidden = state.isGoogle;
   $("logoutBtn").hidden = !state.isGoogle;
 }
@@ -497,12 +844,34 @@ async function googleLogin() {
     const keepName = $("nameInput").value.trim();
     const keepMemo = $("memoInput").value.trim();
     const keepSlots = [...state.mine];
+    const keepNotes = cleanNotes(state.myNotes);
     if (hadSaved) await state.store.deleteResponse(state.eventId, res.oldUid);
+    let oldAvail = null;
+    try { oldAvail = await state.store.getMyAvail(res.oldUid); } catch { oldAvail = null; }
 
     const user = await state.store.switchToCredential(res.cred);
     state.uid = user.uid;
     state.isGoogle = user.isGoogle;
+
+    // 익명 때 보관한 가능 시간을 Google 계정 보관함으로 옮김 (Google 쪽에 없는 달만)
+    if (oldAvail && (oldAvail.avail || oldAvail.rooms)) {
+      try {
+        const cur = await state.store.getMyAvail(state.uid);
+        const curAvail = (cur && cur.avail) || {};
+        const patch = {};
+        for (const [k, v] of Object.entries(oldAvail.avail || {})) if (!(k in curAvail)) patch[k] = v;
+        const curRooms = (cur && cur.rooms) || {};
+        const roomPatch = {};
+        for (const [k, v] of Object.entries(oldAvail.rooms || {})) if (!(k in curRooms)) roomPatch[k] = v;
+        if (Object.keys(patch).length || Object.keys(roomPatch).length) {
+          await state.store.saveMyAvail(state.uid, patch, (cur && cur.name) || oldAvail.name || keepName || "", roomPatch);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
     $("themeToggle").hidden = state.event.ownerUid !== state.uid;
+    $("deleteBtn").hidden = state.event.ownerUid !== state.uid;
 
     const existing = state.responses.find((r) => r.uid === state.uid);
     if (existing) {
@@ -510,10 +879,11 @@ async function googleLogin() {
       $("nameInput").value = existing.name;
       $("memoInput").value = existing.memo || "";
       state.mine = new Set(existing.slots);
+      state.myNotes = cleanNotes(existing.notes);
       setDirty(false);
     } else if (hadSaved && keepName) {
       // 익명으로 저장했던 응답을 Google 계정으로 옮김
-      await state.store.saveResponse(state.eventId, state.uid, keepName, keepSlots.sort(), keepMemo);
+      await state.store.saveResponse(state.eventId, state.uid, keepName, keepSlots.sort(), keepMemo, keepNotes);
       setDirty(false);
     }
     renderAuth();
@@ -522,15 +892,15 @@ async function googleLogin() {
     console.error(err);
     if (err && (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request")) return;
     $("saveStatus").textContent = err && err.code === "auth/popup-blocked"
-      ? "팝업이 차단되었습니다. 브라우저에서 팝업을 허용해 주세요."
-      : "Google 로그인에 실패했습니다.";
+      ? t("auth.popupBlocked")
+      : t("auth.fail");
   } finally {
     btn.disabled = false;
   }
 }
 
 async function logout() {
-  if (state.dirty && !confirm("저장하지 않은 변경 사항이 있습니다. 로그아웃할까요?")) return;
+  if (state.dirty && !confirm(t("auth.logoutConfirm"))) return;
   try {
     await state.store.logOut();
   } catch (err) {
@@ -547,16 +917,41 @@ async function copyLink() {
     input.select();
     document.execCommand("copy");
   }
-  $("copyBtn").textContent = "복사됨";
-  setTimeout(() => { $("copyBtn").textContent = "복사"; }, 1500);
+  $("copyBtn").textContent = t("share.copied");
+  setTimeout(() => { $("copyBtn").textContent = t("share.copy"); }, 1500);
 }
 
 /* ---------- 시작 ---------- */
 
+// 언어 바꾸기: 고정 문구·표·로그인 상태를 다시 그림
+function bindLang() {
+  const sel = $("langSelect");
+  sel.value = getLang();
+  applyStatic();
+  sel.addEventListener("change", () => {
+    setLang(sel.value);
+    applyStatic();
+    refreshTexts();
+  });
+}
+
+function refreshTexts() {
+  if (state.event) {
+    $("pageSub").textContent = t("ym", state.event.year, state.event.month);
+    renderAuth();
+    $("noteModeHint").textContent = state.noteMode ? t("note.modeOn") : t("note.modeOff");
+    setDirty(state.dirty); // 상태 문구 + 표 다시 그림
+  }
+  renderRooms();
+  const m = $("message");
+  if (!m.hidden && m.dataset.key) m.textContent = t(m.dataset.key);
+}
+
 async function main() {
+  bindLang();
   if (!firebaseConfig.projectId || !firebaseConfig.apiKey) {
     applyTheme(DEFAULT_THEME);
-    showMessage("firebase-config.js에 Firebase 설정값을 입력해 주세요. (README 참고)");
+    showMsgKey("msg.config");
     return;
   }
   try {
@@ -567,19 +962,20 @@ async function main() {
   } catch (err) {
     console.error(err);
     applyTheme(DEFAULT_THEME);
-    showMessage("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    showMsgKey("msg.connect");
     return;
   }
 
   const id = new URLSearchParams(location.search).get("e");
   if (id && /^[A-Za-z0-9]{1,40}$/.test(id)) {
-    state.eventId = id;
+    state.linkId = id;
     await initEventView();
   } else if (id) {
     applyTheme(DEFAULT_THEME);
-    showMessage("잘못된 링크입니다.");
+    showMsgKey("msg.badLink");
   } else {
     initCreateView();
+    initRoomsView();
   }
 }
 
