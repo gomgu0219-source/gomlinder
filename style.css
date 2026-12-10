@@ -461,6 +461,25 @@ button.primary {
 .note-pop .row { margin-top: 8px; gap: 6px; }
 .note-pop button { padding: 4px 10px; font-size: 13px; }
 
+/* 칸 메모 모음 */
+.note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.note-list li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; padding: 6px 2px; border-bottom: 1px dashed color-mix(in srgb, var(--line) 80%, transparent); }
+.note-list li:last-child { border-bottom: 0; }
+.note-list .when {
+  flex: none;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  color: var(--accent);
+}
+.note-list .when.sat { color: var(--sat); background: color-mix(in srgb, var(--sat) 12%, var(--panel)); }
+.note-list .when.sun { color: var(--sun); background: color-mix(in srgb, var(--sun) 12%, var(--panel)); }
+.note-list .who { flex: none; font-weight: 700; }
+.note-list .who::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #e0577a; vertical-align: 1px; }
+.note-list .txt { color: var(--text); word-break: break-all; }
+
 /* 플레이어 메모 표 */
 .memo-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .memo-table th, .memo-table td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }

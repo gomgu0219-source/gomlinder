@@ -566,6 +566,29 @@ function render() {
   }
   table.append(thead, tbody);
 
+  // 칸 메모 모음 (표 아래, 날짜 → 시간대 → 이름 순)
+  const notes = [];
+  for (const p of rows) {
+    for (const [key, text] of Object.entries(p.notes)) {
+      const [d, sl] = key.split("-").map(Number);
+      if (d >= 1 && d <= days) notes.push({ d, sl, name: p.name, text });
+    }
+  }
+  notes.sort((x, y) => x.d - y.d || x.sl - y.sl || x.name.localeCompare(y.name, "ko"));
+  const list = $("noteList");
+  list.textContent = "";
+  $("noteListCard").hidden = !notes.length;
+  for (const n of notes) {
+    const li = el("li");
+    const wk = wdOf(n.d) === 6 ? " sat" : wdOf(n.d) === 0 ? " sun" : "";
+    li.append(
+      el("span", "when" + wk, `${t("md", month, n.d, t("weekdays")[wdOf(n.d)])} ${t("slots")[n.sl]}`),
+      el("span", "who", n.name),
+      el("span", "txt", n.text)
+    );
+    list.appendChild(li);
+  }
+
   // 플레이어 메모
   const memo = $("memoTable");
   memo.textContent = "";
