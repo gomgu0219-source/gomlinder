@@ -22,6 +22,21 @@
 
     <p id="message" class="message" hidden></p>
 
+    <!-- 비밀번호 입력 -->
+    <section id="gateView" class="card narrow" hidden>
+      <h2 data-i18n="gate.title">비밀번호를 입력해 주세요</h2>
+      <form id="gateForm" autocomplete="off">
+        <div class="row">
+          <label class="grow"><span data-i18n="gate.ph">비밀번호</span>
+            <input id="gatePw" type="password" maxlength="64" autocomplete="current-password">
+          </label>
+          <button id="gateBtn" type="submit" class="primary" data-i18n="gate.btn">입장</button>
+        </div>
+        <p id="gateMsg" class="status"></p>
+      </form>
+    </section>
+
+    <div class="home-grid">
     <!-- 일정 만들기 -->
     <section id="createView" class="card narrow" hidden>
       <h2 data-i18n="create.title">새 일정 만들기</h2>
@@ -44,25 +59,12 @@
       </form>
     </section>
 
-    <!-- 비밀번호 입력 -->
-    <section id="gateView" class="card narrow" hidden>
-      <h2 data-i18n="gate.title">비밀번호를 입력해 주세요</h2>
-      <form id="gateForm" autocomplete="off">
-        <div class="row">
-          <label class="grow"><span data-i18n="gate.ph">비밀번호</span>
-            <input id="gatePw" type="password" maxlength="64" autocomplete="current-password">
-          </label>
-          <button id="gateBtn" type="submit" class="primary" data-i18n="gate.btn">입장</button>
-        </div>
-        <p id="gateMsg" class="status"></p>
-      </form>
-    </section>
-
     <!-- 내 일정 목록 -->
     <section id="roomsView" class="card narrow" hidden>
       <h2 data-i18n="rooms.title">내 일정 목록</h2>
       <ul id="roomList" class="room-list"></ul>
     </section>
+    </div>
 
     <!-- 일정 화면 -->
     <section id="eventView" hidden>

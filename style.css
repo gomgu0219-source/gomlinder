@@ -1,17 +1,17 @@
 * { box-sizing: border-box; }
 
-/* 기본 팔레트: 곰구 코코아 (크림 · 코코아 · 캐러멜 · 구름 하늘색) */
+/* 기본 팔레트: 곰구 블루 (하늘 · 파랑 · 남색) */
 :root {
-  --bg: #fbf6f0;
-  --text: #3d302b;
-  --muted: #8b766b;
-  --accent: #c98a5e;
-  --on-accent: #3d302b;
+  --bg: #f3f7fc;
+  --text: #233246;
+  --muted: #687b91;
+  --accent: #3a6fb8;
+  --on-accent: #f7fbff;
   --danger: #c4473a;
-  --glow: #f3dcc6;
-  --deep: #6b4a3a;
+  --glow: #d4e4f7;
+  --deep: #1f3a5f;
   --sky: #a9cde6;
-  --sat: #4c84c4;
+  --sat: #2f6bc4;
   --sun: #d0574f;
   /* 칸·선 색은 배경색에 맞춰 자동 */
   --panel: color-mix(in srgb, var(--bg) 30%, #fff);
@@ -20,12 +20,12 @@
   --no: color-mix(in srgb, var(--text) 12%, var(--panel));
 }
 :root[data-mode="dark"] {
-  --text: #f6ece3;
-  --muted: #c7b4a6;
+  --text: #e9f0f9;
+  --muted: #a7b7ca;
   --danger: #ff9f92;
-  --glow: #6b4a3a;
-  --deep: #120d0b;
-  --sky: #4d6f88;
+  --glow: #2a4568;
+  --deep: #0a111c;
+  --sky: #2f4d6e;
   --sat: #8fb8ee;
   --sun: #ff9a8f;
   --panel: color-mix(in srgb, var(--bg) 88%, #fff);
@@ -118,6 +118,15 @@ body.has-image::before {
   box-shadow: 0 4px 18px color-mix(in srgb, var(--deep) 7%, transparent);
 }
 .narrow { max-width: 500px; }
+#gateView { margin-left: auto; margin-right: auto; }
+/* 첫 화면: 만들기 · 목록을 나란히 (좁은 화면은 위아래) */
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 0 16px;
+  align-items: start;
+}
+.home-grid .narrow { max-width: none; }
 
 h2 { margin: 0 0 14px; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
 
@@ -159,7 +168,7 @@ h2 { margin: 0 0 14px; font-size: 17px; font-weight: 800; letter-spacing: -0.02e
   border-radius: 999px;
   background: rgba(255, 255, 255, .88);
   border-color: transparent;
-  color: #3d302b;
+  color: #233246;
 }
 #deleteBtn { color: #b23a2e; }
 @media (max-width: 600px) {
@@ -180,6 +189,7 @@ h2 { margin: 0 0 14px; font-size: 17px; font-weight: 800; letter-spacing: -0.02e
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 0 14px;
+  align-items: start;
 }
 @media (max-width: 720px) {
   .top-cards { grid-template-columns: 1fr; }
@@ -402,7 +412,7 @@ button.primary {
   right: 0;
   border-style: solid;
   border-width: 0 8px 8px 0;
-  border-color: transparent #e8902f transparent transparent;
+  border-color: transparent #e0577a transparent transparent;
 }
 .sheet.note-mode .box.edit { cursor: text; }
 .note-pop {

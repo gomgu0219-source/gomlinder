@@ -4,8 +4,8 @@ import { t, getLang, setLang, applyStatic } from "./i18n.js";
 const SLOT_COUNT = 4; // 아침·낮·저녁·새벽
 
 // 꾸미기 (기본 팔레트: 곰구 코코아)
-const THEME_BG = { dark: "#2a221e", light: "#fbf6f0" };
-const DEFAULT_THEME = { mode: "light", accent: "#c98a5e", bg: THEME_BG.light, bgImage: "" };
+const THEME_BG = { dark: "#19212d", light: "#f3f7fc" };
+const DEFAULT_THEME = { mode: "light", accent: "#3a6fb8", bg: THEME_BG.light, bgImage: "" };
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const IMAGE_RE = /^https:\/\/[^\s"'()\\<>]+$/;
 const UPLOAD_RE = /^upload:[a-z0-9]{4,16}$/;
@@ -80,7 +80,7 @@ function sanitizeTheme(th) {
 function onAccent(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#3d302b" : "#fffaf5";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#233246" : "#f7fbff";
 }
 
 const bgCache = new Map();
@@ -713,14 +713,22 @@ function bindSheetInput() {
     if (!cell || e.button !== 0) return;
     e.preventDefault();
     painting = true;
+    lastX = e.clientX; lastY = e.clientY;
     paintOn = !state.mine.has(cell.dataset.key);
     apply(cell.dataset.key);
   });
 
+  // 빠르게 드래그해도 지나간 칸이 빠지지 않도록 이전 위치와 현재 위치 사이를 촘촘히 확인
+  let lastX = 0, lastY = 0;
   document.addEventListener("pointermove", (e) => {
     if (!painting) return;
-    const cell = editCell(document.elementFromPoint(e.clientX, e.clientY));
-    if (cell) apply(cell.dataset.key);
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    const steps = Math.min(200, Math.max(1, Math.ceil(Math.hypot(dx, dy) / 6)));
+    for (let i = 1; i <= steps; i++) {
+      const cell = editCell(document.elementFromPoint(lastX + (dx * i) / steps, lastY + (dy * i) / steps));
+      if (cell) apply(cell.dataset.key);
+    }
+    lastX = e.clientX; lastY = e.clientY;
   });
 
   const stop = () => { painting = false; };
