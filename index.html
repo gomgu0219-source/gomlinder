@@ -72,10 +72,34 @@
         <h1 id="pageTitle"></h1>
         <p id="pageSub" class="sub"></p>
         <div class="owner-tools">
+          <button id="rangeToggle" type="button" data-i18n="range.btn" hidden>기간 수정</button>
           <button id="themeToggle" type="button" data-i18n="theme.btn" hidden>꾸미기</button>
           <button id="deleteBtn" type="button" data-i18n="owner.delete" hidden>일정 삭제</button>
         </div>
       </div>
+
+      <form id="rangePanel" class="card panel" hidden>
+        <div class="row">
+          <label><span data-i18n="range.year">시작 연도</span>
+            <input id="rYear" type="number" min="2000" max="2100" required>
+          </label>
+          <label><span data-i18n="range.month">시작 월</span>
+            <input id="rMonth" type="number" min="1" max="12" required>
+          </label>
+          <label><span data-i18n="range.count">개월 수</span>
+            <select id="rCount">
+              <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+              <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+            </select>
+          </label>
+        </div>
+        <p class="note" data-i18n="range.note"></p>
+        <p id="rangeNote" class="status"></p>
+        <div class="row">
+          <button class="primary" type="submit" data-i18n="range.apply">적용</button>
+          <button id="rangeClose" type="button" data-i18n="range.close">닫기</button>
+        </div>
+      </form>
 
       <form id="themePanel" class="card panel" hidden>
         <div class="theme-grid">
@@ -132,6 +156,7 @@
       </div>
 
       <p class="hint" data-i18n="hint"></p>
+      <div id="monthTabs" class="month-tabs" hidden></div>
       <div class="sheet-tools">
         <button id="noteModeBtn" type="button" aria-pressed="false" data-i18n="note.mode">✎ 칸 메모</button>
         <span id="noteModeHint" class="note"></span>

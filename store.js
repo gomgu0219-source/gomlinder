@@ -106,6 +106,11 @@ export function watchEvent(eventId, onData) {
   return onSnapshot(doc(db, "events", eventId), (snap) => onData(snap.exists() ? snap.data() : null), () => {});
 }
 
+// 기간 바꾸기: 시작 달(YYYY-MM)과 개월 수 (만든 사람만 — 규칙으로 제한)
+export async function updateRange(eventId, start, count) {
+  await updateDoc(doc(db, "events", eventId), { start, count });
+}
+
 // 꾸미기 (일정을 만든 사람만 가능 — 규칙으로 제한)
 export async function updateTheme(eventId, theme) {
   await updateDoc(doc(db, "events", eventId), { theme });

@@ -426,6 +426,17 @@ button.primary {
 .box.edit:hover .chk { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; }
 .box.edit:active .chk { transform: scale(.9); }
 
+/* 달 탭 */
+.month-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.month-tabs .tab {
+  padding: 6px 14px;
+  font-size: 13px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+}
+.month-tabs .tab.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.month-tabs .tab.add { border-style: dashed; color: var(--accent); }
+
 /* 칸 메모 */
 .sheet-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
 .sheet-tools button { padding: 5px 12px; font-size: 13px; }

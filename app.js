@@ -25,6 +25,7 @@ const state = {
   responses: [],         // [{uid, name, slots, memo}]
   dirty: false,
   rooms: null,           // 첫 화면의 내 일정 목록
+  monthIdx: 0,           // 보고 있는 달 (여러 달 일정)
 };
 
 /* ---------- 공통 ---------- */
@@ -52,8 +53,52 @@ function el(tag, cls, text) {
   return e;
 }
 
-function ymKey() {
-  return `${state.event.year}-${String(state.event.month).padStart(2, "0")}`;
+/* ---------- 기간(여러 달) ---------- */
+
+const MAX_MONTHS = 6;
+const pad2 = (n) => String(n).padStart(2, "0");
+const ymStr = (y, m) => `${y}-${pad2(m)}`;
+const KEY_RE = /^(\d{4})-(\d{2})-(\d{1,2})-([0-3])$/; // 칸 키: "연-월-일-시간대"
+
+// 일정 기간: start(없으면 처음 만든 달)부터 count개월
+function eventMonths(ev = state.event) {
+  let y = ev.year, m = ev.month;
+  if (typeof ev.start === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(ev.start)) {
+    y = Number(ev.start.slice(0, 4));
+    m = Number(ev.start.slice(5));
+  }
+  const n = Number.isInteger(ev.count) && ev.count >= 1 && ev.count <= MAX_MONTHS ? ev.count : 1;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const d = new Date(y, m - 1 + i, 1);
+    out.push({ y: d.getFullYear(), m: d.getMonth() + 1, ym: ymStr(d.getFullYear(), d.getMonth() + 1) });
+  }
+  return out;
+}
+
+// 예전 형식("일-시간대")은 처음 만든 달의 칸으로 읽음
+function normKey(k) {
+  if (typeof k !== "string") return null;
+  if (KEY_RE.test(k)) return k;
+  if (/^\d{1,2}-[0-3]$/.test(k)) return `${ymStr(state.event.year, state.event.month)}-${k}`;
+  return null;
+}
+
+function normSlots(arr) {
+  return new Set((Array.isArray(arr) ? arr : []).map(normKey).filter(Boolean));
+}
+
+// 기간 안에 있는 칸 키인지
+function inRange(key, months = eventMonths()) {
+  const mt = KEY_RE.exec(key);
+  if (!mt) return false;
+  const mo = months.find((x) => x.ym === `${mt[1]}-${mt[2]}`);
+  return !!mo && Number(mt[3]) >= 1 && Number(mt[3]) <= daysInMonth(mo.y, mo.m);
+}
+
+function rangeText(months = eventMonths()) {
+  const a = months[0], b = months[months.length - 1];
+  return months.length === 1 ? t("ym", a.y, a.m) : t("ymRange", t("ym", a.y, a.m), t("ym", b.y, b.m));
 }
 
 function randomId(n) {
@@ -260,7 +305,8 @@ function renderRooms() {
 
 function roomInfo(extra) {
   const ev = state.event;
-  const info = { t: ev.title, y: ev.year, m: ev.month, at: Date.now(), o: ev.ownerUid === state.uid, ...extra };
+  const first = eventMonths()[0];
+  const info = { t: ev.title, y: first.y, m: first.m, at: Date.now(), o: ev.ownerUid === state.uid, ...extra };
   if (state.eventId !== state.linkId) info.k = state.eventId; // 비밀번호 일정의 실제 위치 (본인만 읽을 수 있는 보관함)
   return info;
 }
@@ -408,11 +454,12 @@ async function initEventView() {
 
   document.title = `${ev.title} - 곰린더`;
   $("pageTitle").textContent = ev.title;
-  $("pageSub").textContent = t("ym", ev.year, ev.month);
+  $("pageSub").textContent = rangeText();
   $("shareUrl").value = location.href;
   $("eventView").hidden = false;
   $("themeToggle").hidden = ev.ownerUid !== state.uid;
   $("deleteBtn").hidden = ev.ownerUid !== state.uid;
+  $("rangeToggle").hidden = ev.ownerUid !== state.uid;
 
   $("copyBtn").addEventListener("click", copyLink);
   $("deleteBtn").addEventListener("click", deleteEvent);
@@ -423,6 +470,7 @@ async function initEventView() {
   $("logoutBtn").addEventListener("click", logout);
   $("loadBtn").addEventListener("click", loadMine);
   bindThemePanel();
+  bindRangePanel();
   bindSheetInput();
   bindNotes();
   renderAuth();
@@ -434,6 +482,13 @@ async function initEventView() {
     if (!data) return;
     state.event.theme = data.theme;
     if ($("themePanel").hidden) applyTheme(sanitizeTheme(data.theme));
+    // 기간이 바뀌면 표 다시 그림
+    if (data.start !== state.event.start || data.count !== state.event.count) {
+      state.event.start = data.start;
+      state.event.count = data.count;
+      $("pageSub").textContent = rangeText();
+      render();
+    }
   });
 
   let first = true;
@@ -447,7 +502,7 @@ async function initEventView() {
         if (me) {
           $("nameInput").value = me.name;
           $("memoInput").value = me.memo || "";
-          state.mine = new Set(me.slots);
+          state.mine = normSlots(me.slots);
           state.myNotes = cleanNotes(me.notes);
         }
       }
@@ -464,7 +519,7 @@ async function initEventView() {
 function peopleList() {
   const others = state.responses
     .filter((r) => r.uid !== state.uid)
-    .map((r) => ({ uid: r.uid, name: r.name, memo: r.memo || "", slots: new Set(r.slots || []), notes: cleanNotes(r.notes), isMe: false }))
+    .map((r) => ({ uid: r.uid, name: r.name, memo: r.memo || "", slots: normSlots(r.slots), notes: cleanNotes(r.notes), isMe: false }))
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
   const me = {
     uid: state.uid,
@@ -480,15 +535,18 @@ function peopleList() {
 
 function render() {
   if (!state.event) return;
-  const { year, month } = state.event;
+  const months = eventMonths();
+  state.monthIdx = Math.min(Math.max(0, state.monthIdx || 0), months.length - 1);
+  const { y: year, m: month, ym } = months[state.monthIdx];
   const days = daysInMonth(year, month);
   const { rows, voters } = peopleList();
+  renderMonthTabs(months);
 
   // 날짜별 판정: 아무도 불가능 체크를 하지 않은(전원 가능한) 시간대
   const verdict = [];
   for (let d = 1; d <= days; d++) {
     if (!voters.length) { verdict[d] = { text: "", no: false }; continue; }
-    const flags = t("slots").map((_, s) => voters.every((p) => !p.slots.has(`${d}-${s}`)));
+    const flags = t("slots").map((_, s) => voters.every((p) => !p.slots.has(`${ym}-${d}-${s}`)));
     const ok = t("slots").filter((_, s) => flags[s]);
     verdict[d] = ok.length ? { text: ok.join("\n"), no: false, slots: flags } : { text: t("verdict.none"), no: true };
   }
@@ -549,7 +607,7 @@ function render() {
       }
       tr.appendChild(el("th", "c-slot", slotName));
       for (let d = 1; d <= days; d++) {
-        const key = `${d}-${s}`;
+        const key = `${ym}-${d}-${s}`;
         const wk = wdOf(d) === 6 ? " sat" : wdOf(d) === 0 ? " sun" : "";
         const td = el("td", "box" + (p.slots.has(key) ? " on" : "") + (p.isMe ? " edit" : "") + (verdict[d].no ? " no" : "") + wk);
         if (p.isMe) td.dataset.key = key;
@@ -566,23 +624,25 @@ function render() {
   }
   table.append(thead, tbody);
 
-  // 칸 메모 모음 (표 아래, 날짜 → 시간대 → 이름 순)
+  // 칸 메모 모음 (표 아래, 기간 전체를 날짜 → 시간대 → 이름 순)
   const notes = [];
   for (const p of rows) {
     for (const [key, text] of Object.entries(p.notes)) {
-      const [d, sl] = key.split("-").map(Number);
-      if (d >= 1 && d <= days) notes.push({ d, sl, name: p.name, text });
+      if (!inRange(key, months)) continue;
+      const [ny, nm, d, sl] = KEY_RE.exec(key).slice(1).map(Number);
+      notes.push({ y: ny, m: nm, d, sl, name: p.name, text });
     }
   }
-  notes.sort((x, y) => x.d - y.d || x.sl - y.sl || x.name.localeCompare(y.name, "ko"));
+  notes.sort((a, b) => a.y - b.y || a.m - b.m || a.d - b.d || a.sl - b.sl || a.name.localeCompare(b.name, "ko"));
   const list = $("noteList");
   list.textContent = "";
   $("noteListCard").hidden = !notes.length;
   for (const n of notes) {
     const li = el("li");
-    const wk = wdOf(n.d) === 6 ? " sat" : wdOf(n.d) === 0 ? " sun" : "";
+    const wd = new Date(n.y, n.m - 1, n.d).getDay();
+    const wk = wd === 6 ? " sat" : wd === 0 ? " sun" : "";
     li.append(
-      el("span", "when" + wk, `${t("md", month, n.d, t("weekdays")[wdOf(n.d)])} ${t("slots")[n.sl]}`),
+      el("span", "when" + wk, `${t("md", n.m, n.d, t("weekdays")[wd])} ${t("slots")[n.sl]}`),
       el("span", "who", n.name),
       el("span", "txt", n.text)
     );
@@ -605,6 +665,80 @@ function render() {
     tr.append(el("th", "", p.name), el("td", "", p.memo));
     memo.appendChild(tr);
   }
+}
+
+// 달 탭 (여러 달일 때) + 만든 사람에게 "달 추가"
+function renderMonthTabs(months) {
+  const box = $("monthTabs");
+  box.textContent = "";
+  const isOwner = state.event.ownerUid === state.uid;
+  box.hidden = months.length === 1 && !isOwner;
+  months.forEach((mo, i) => {
+    const b = el("button", "tab" + (i === state.monthIdx ? " active" : ""), t("ym", mo.y, mo.m));
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(i === state.monthIdx));
+    b.addEventListener("click", () => { state.monthIdx = i; hideNotePop(); render(); });
+    box.appendChild(b);
+  });
+  if (isOwner && months.length < MAX_MONTHS) {
+    const add = el("button", "tab add", t("range.add"));
+    add.type = "button";
+    add.addEventListener("click", addMonth);
+    box.appendChild(add);
+  }
+}
+
+async function changeRange(start, count) {
+  await state.store.updateRange(state.eventId, start, count);
+  state.event.start = start;
+  state.event.count = count;
+  $("pageSub").textContent = rangeText();
+}
+
+async function addMonth(e) {
+  const months = eventMonths();
+  if (months.length >= MAX_MONTHS) return;
+  e.currentTarget.disabled = true;
+  try {
+    await changeRange(months[0].ym, months.length + 1);
+    state.monthIdx = months.length;
+    render();
+  } catch (err) {
+    console.error(err);
+    $("saveStatus").textContent = t("range.fail");
+    render();
+  }
+}
+
+function bindRangePanel() {
+  const panel = $("rangePanel");
+  $("rangeToggle").addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    if (panel.hidden) return;
+    const months = eventMonths();
+    $("rYear").value = months[0].y;
+    $("rMonth").value = months[0].m;
+    $("rCount").value = String(months.length);
+    $("rangeNote").textContent = "";
+  });
+  $("rangeClose").addEventListener("click", () => { panel.hidden = true; });
+  panel.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const y = Number($("rYear").value), m = Number($("rMonth").value), n = Number($("rCount").value);
+    const note = $("rangeNote");
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) { note.textContent = t("val.year"); return; }
+    if (!Number.isInteger(m) || m < 1 || m > 12) { note.textContent = t("val.month"); return; }
+    if (!Number.isInteger(n) || n < 1 || n > MAX_MONTHS) return;
+    try {
+      await changeRange(ymStr(y, m), n);
+      state.monthIdx = 0;
+      panel.hidden = true;
+      render();
+    } catch (err) {
+      console.error(err);
+      note.textContent = t("range.fail");
+    }
+  });
 }
 
 /* ---------- 만든 사람 전용: 삭제·빼기 ---------- */
@@ -642,7 +776,8 @@ function cleanNotes(raw) {
   const out = {};
   if (!raw || typeof raw !== "object") return out;
   for (const [k, v] of Object.entries(raw)) {
-    if (/^\d{1,2}-[0-3]$/.test(k) && typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 40);
+    const key = normKey(k);
+    if (key && typeof v === "string" && v.trim()) out[key] = v.trim().slice(0, 40);
   }
   return out;
 }
@@ -836,13 +971,18 @@ async function save() {
   }
   $("saveBtn").disabled = true;
   try {
-    const slots = [...state.mine].sort();
-    await state.store.saveResponse(state.eventId, state.uid, name, slots, memo, cleanNotes(state.myNotes));
+    // 기간 안의 칸만 저장 (기간 밖으로 밀려난 칸은 정리)
+    const months = eventMonths();
+    const slots = [...state.mine].filter((k) => inRange(k, months)).sort();
+    const notes = Object.fromEntries(Object.entries(cleanNotes(state.myNotes)).filter(([k]) => inRange(k, months)));
+    await state.store.saveResponse(state.eventId, state.uid, name, slots, memo, notes);
     setDirty(false);
     $("saveStatus").textContent = t("save.ok");
     // 다른 일정에서 불러올 수 있게 내 보관함에도 저장
     try {
-      await state.store.saveMyAvail(state.uid, { [ymKey()]: slots }, name, {
+      const availPatch = {};
+      for (const mo of months) availPatch[mo.ym] = slots.filter((k) => k.startsWith(mo.ym + "-")).map((k) => k.slice(8));
+      await state.store.saveMyAvail(state.uid, availPatch, name, {
         [state.linkId]: roomInfo({ s: true }),
       });
     } catch (err) {
@@ -863,13 +1003,21 @@ async function loadMine() {
   btn.disabled = true;
   try {
     const data = await state.store.getMyAvail(state.uid);
-    const saved = data && data.avail && data.avail[ymKey()];
-    if (!Array.isArray(saved) || !saved.length) {
+    const avail = (data && data.avail) || {};
+    const months = eventMonths();
+    // 저장된 기록이 있는 달만 그 달 칸을 바꿈
+    const found = months.filter((mo) => Array.isArray(avail[mo.ym]) && avail[mo.ym].length);
+    if (!found.length) {
       status.textContent = t("load.none");
       return;
     }
-    const days = daysInMonth(state.event.year, state.event.month);
-    state.mine = new Set(saved.filter((k) => typeof k === "string" && /^\d{1,2}-[0-3]$/.test(k) && Number(k.split("-")[0]) <= days));
+    for (const mo of found) {
+      for (const k of [...state.mine]) if (k.startsWith(mo.ym + "-")) state.mine.delete(k);
+      for (const k of avail[mo.ym]) {
+        const key = typeof k === "string" && /^\d{1,2}-[0-3]$/.test(k) ? `${mo.ym}-${k}` : null;
+        if (key && inRange(key, months)) state.mine.add(key);
+      }
+    }
     if (!$("nameInput").value.trim() && typeof data.name === "string") $("nameInput").value = data.name.slice(0, 20);
     setDirty(true);
     status.textContent = t("load.ok");
@@ -934,13 +1082,14 @@ async function googleLogin() {
     }
     $("themeToggle").hidden = state.event.ownerUid !== state.uid;
     $("deleteBtn").hidden = state.event.ownerUid !== state.uid;
+    $("rangeToggle").hidden = state.event.ownerUid !== state.uid;
 
     const existing = state.responses.find((r) => r.uid === state.uid);
     if (existing) {
       // Google 계정에 이미 저장된 응답을 불러옴
       $("nameInput").value = existing.name;
       $("memoInput").value = existing.memo || "";
-      state.mine = new Set(existing.slots);
+      state.mine = normSlots(existing.slots);
       state.myNotes = cleanNotes(existing.notes);
       setDirty(false);
     } else if (hadSaved && keepName) {
@@ -999,7 +1148,7 @@ function bindLang() {
 
 function refreshTexts() {
   if (state.event) {
-    $("pageSub").textContent = t("ym", state.event.year, state.event.month);
+    $("pageSub").textContent = rangeText();
     renderAuth();
     $("noteModeHint").textContent = state.noteMode ? t("note.modeOn") : t("note.modeOff");
     setDirty(state.dirty); // 상태 문구 + 표 다시 그림

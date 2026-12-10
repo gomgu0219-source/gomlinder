@@ -44,11 +44,18 @@ service cloud.firestore {
         && request.resource.data.month >= 1
         && request.resource.data.month <= 12
         && request.resource.data.createdAt == request.time;
-      // 만든 사람만 꾸미기(theme)만 바꿀 수 있음
+      // 만든 사람만 꾸미기(theme)와 기간(start: 시작 달, count: 개월 수)만 바꿀 수 있음
       allow update: if request.auth != null
         && resource.data.get('ownerUid', '') == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['theme'])
-        && validTheme(request.resource.data.theme);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['theme', 'start', 'count'])
+        && (!('theme' in request.resource.data) || validTheme(request.resource.data.theme))
+        && (!('start' in request.resource.data)
+            || (request.resource.data.start is string
+                && request.resource.data.start.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$')))
+        && (!('count' in request.resource.data)
+            || (request.resource.data.count is int
+                && request.resource.data.count >= 1
+                && request.resource.data.count <= 6));
       // 만든 사람만 일정 삭제
       allow delete: if request.auth != null && resource.data.get('ownerUid', '') == request.auth.uid;
 
@@ -63,11 +70,11 @@ service cloud.firestore {
           && request.resource.data.name.size() >= 1
           && request.resource.data.name.size() <= 20
           && request.resource.data.slots is list
-          && request.resource.data.slots.size() <= 124
+          && request.resource.data.slots.size() <= 744
           && request.resource.data.get('memo', '') is string
           && request.resource.data.get('memo', '').size() <= 100
           && request.resource.data.get('notes', {}) is map
-          && request.resource.data.get('notes', {}).size() <= 124
+          && request.resource.data.get('notes', {}).size() <= 744
           && request.resource.data.updatedAt == request.time;
         allow delete: if request.auth != null && (request.auth.uid == uid || isOwner(eventId));
       }
