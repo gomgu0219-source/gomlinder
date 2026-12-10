@@ -1158,7 +1158,19 @@ function refreshTexts() {
   if (!m.hidden && m.dataset.key) m.textContent = t(m.dataset.key);
 }
 
+// 곰구: 누르면 통통 튀기 (다시 누르면 처음부터)
+function bindGomgu() {
+  const g = $("gomgu");
+  g.addEventListener("click", () => {
+    g.classList.remove("boing");
+    void g.offsetWidth;
+    g.classList.add("boing");
+  });
+  g.addEventListener("animationend", () => g.classList.remove("boing"));
+}
+
 async function main() {
+  bindGomgu();
   bindLang();
   if (!firebaseConfig.projectId || !firebaseConfig.apiKey) {
     applyTheme(DEFAULT_THEME);
