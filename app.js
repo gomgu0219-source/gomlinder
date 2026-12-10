@@ -495,6 +495,7 @@ function render() {
   const wdOf = (d) => new Date(year, month - 1, d).getDay();
   const dayCls = (d) => (wdOf(d) === 6 ? " sat" : wdOf(d) === 0 ? " sun" : "") + (verdict[d].no ? " no" : "");
 
+  if ($("notePop").dataset.mode === "view") hideNotePop();
   const table = $("sheet");
   table.textContent = "";
   const thead = el("thead");
@@ -555,7 +556,6 @@ function render() {
         const note = p.notes[key];
         if (note) {
           td.classList.add("has-note");
-          td.title = `${p.name}: ${note}`;
           td.noteInfo = { name: p.name, text: note };
         }
         td.appendChild(el("span", "chk"));
@@ -652,6 +652,7 @@ function placeNotePop(cell) {
 function showNote(cell) {
   const pop = $("notePop");
   pop.textContent = "";
+  pop.dataset.mode = "view";
   pop.appendChild(el("strong", "", cell.noteInfo.name));
   pop.appendChild(el("p", "", cell.noteInfo.text));
   placeNotePop(cell);
@@ -662,6 +663,7 @@ function editNote(cell) {
   const key = cell.dataset.key;
   const pop = $("notePop");
   pop.textContent = "";
+  pop.dataset.mode = "edit";
   const input = el("input");
   input.type = "text";
   input.maxLength = 40;
@@ -699,6 +701,22 @@ function bindNotes() {
     hideNotePop();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideNotePop(); });
+
+  // 마우스를 올리면 칸 메모 보기 (칸 메모 모드와 상관없이, 버튼을 누른 채 드래그 중일 때는 제외)
+  const table = $("sheet");
+  table.addEventListener("pointerover", (e) => {
+    if (e.pointerType !== "mouse" || e.buttons) return;
+    const box = e.target.closest ? e.target.closest("td.box.has-note") : null;
+    const pop = $("notePop");
+    if (!box || !box.noteInfo || (!pop.hidden && pop.dataset.mode === "edit")) return;
+    showNote(box);
+  });
+  table.addEventListener("pointerout", (e) => {
+    if (e.pointerType !== "mouse") return;
+    const box = e.target.closest ? e.target.closest("td.box.has-note") : null;
+    if (!box || (e.relatedTarget && box.contains(e.relatedTarget))) return;
+    if ($("notePop").dataset.mode === "view") hideNotePop();
+  });
   setNoteMode(false);
 }
 
