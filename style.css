@@ -292,113 +292,139 @@ button.primary {
 .room-list .rm { padding: 2px 8px; font-size: 13px; line-height: 1.2; }
 .room-list .empty { justify-content: center; color: var(--muted); font-size: 13px; }
 
-/* ───────── 일정 표 ───────── */
+/* ───────── 일정 표: 타일형 ───────── */
 .table-wrap {
   overflow-x: auto;
   background: var(--panel);
   border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  border-radius: 16px;
+  border-radius: 20px;
+  padding: 10px 10px 12px;
   box-shadow: 0 4px 18px color-mix(in srgb, var(--deep) 7%, transparent);
 }
 
 .sheet {
   border-collapse: separate;
-  border-spacing: 0;
+  border-spacing: 3px;
   font-size: 12px;
   user-select: none;
   -webkit-user-select: none;
 }
-
-.sheet th, .sheet td {
-  border-right: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  text-align: center;
-  padding: 0;
-  height: 24px;
-  min-width: 28px;
-}
+.sheet th, .sheet td { padding: 0; text-align: center; border: 0; }
 
 /* 왼쪽 고정 열 */
 .sheet .c-name, .sheet .c-head {
   position: sticky;
   left: 0;
   z-index: 2;
-  min-width: 72px;
-  max-width: 72px;
-  background: var(--soft);
+  min-width: 70px;
+  max-width: 70px;
+  background: var(--panel);
   color: var(--text);
   font-weight: 700;
   word-break: break-all;
   padding: 0 4px;
 }
-.sheet .c-head { min-width: 112px; max-width: 112px; }
+.sheet .c-head { min-width: 112px; max-width: 112px; text-align: left; padding-left: 8px; color: var(--muted); font-size: 12px; }
 .sheet .c-slot {
   position: sticky;
-  left: 72px;
+  left: 73px;
   z-index: 2;
-  min-width: 44px;
-  padding: 0 3px;
+  min-width: 36px;
+  padding: 0 4px 0 0;
   background: var(--panel);
   color: var(--muted);
-  font-weight: 500;
-}
-
-/* 머리 줄 */
-.sheet thead .days th { background: var(--accent); color: var(--on-accent); font-weight: 700; }
-.sheet thead .days .c-head { background: color-mix(in srgb, var(--accent) 75%, var(--deep)); color: var(--on-accent); }
-.sheet thead .wd th { background: var(--panel); font-weight: 600; }
-.sheet thead .wd .c-head { background: var(--soft); }
-.sheet thead .wd .sat { color: var(--sat); }
-.sheet thead .wd .sun { color: var(--sun); }
-.sheet thead .days .sat, .sheet thead .days .sun { text-decoration: underline; text-underline-offset: 2px; }
-.sheet thead .verdict td {
-  background: var(--panel);
   font-size: 11px;
-  line-height: 1.2;
-  height: 36px;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* 머리 줄: 날짜 숫자 + 요일 */
+.sheet thead .days th.d { min-width: 26px; padding: 2px 0 4px; }
+.sheet thead .days .dn { display: block; font-size: 13px; font-weight: 800; color: var(--text); }
+.sheet thead .days .wd { display: block; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.sheet thead .days .sat .dn, .sheet thead .days .sat .wd { color: var(--sat); }
+.sheet thead .days .sun .dn, .sheet thead .days .sun .wd { color: var(--sun); }
+.sheet thead .days th.no { opacity: .45; }
+
+/* 판정 줄: 시간대 칩 */
+.sheet thead .verdict td {
+  vertical-align: top;
+  padding: 4px 0 8px;
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.sheet thead .verdict .c-head { vertical-align: middle; border-bottom: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.sheet thead .verdict .v {
+  display: block;
+  width: 22px;
+  margin: 0 auto 2px;
+  border-radius: 6px;
+  font-size: 10px;
+  line-height: 15px;
   font-weight: 700;
-  color: var(--text);
-  white-space: pre-line;
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
 }
-.sheet thead .verdict .c-head { background: var(--soft); }
-
-/* 판정 불가인 날짜 열은 회색 */
-.sheet thead .days th.no { background: color-mix(in srgb, var(--accent) 35%, var(--no)); }
-.sheet thead .wd th.no,
-.sheet thead .verdict td.no,
-.sheet tbody td.no { background: var(--no); }
-.sheet thead .verdict td.no { color: var(--muted); font-weight: 500; }
-
-/* 사람 구분선 */
-.sheet tbody tr.first th, .sheet tbody tr.first td { border-top: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line)); }
-.sheet tbody .c-name.me { background: var(--accent); color: var(--on-accent); }
-
-/* 체크 칸 */
-.box { background: var(--panel); }
-.box .chk {
+.sheet thead .verdict .v.ok { background: var(--accent); color: var(--on-accent); }
+.sheet thead .verdict .none {
   display: inline-block;
-  width: 15px;
-  height: 15px;
-  border: 1.5px solid color-mix(in srgb, var(--text) 40%, transparent);
-  border-radius: 4px;
-  vertical-align: middle;
-  background: var(--bg);
-  position: relative;
+  writing-mode: vertical-rl;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: .1em;
+  padding-top: 4px;
 }
-.box.on .chk { background: var(--accent); border-color: var(--accent); box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 45%, transparent); }
-.box.on .chk::after {
+
+/* 사람: 동그란 머리글자 + 이름 */
+.sheet tbody tr.first th, .sheet tbody tr.first td { padding-top: 8px; }
+.sheet tbody .c-name { vertical-align: middle; font-size: 12px; }
+.sheet tbody .c-name .avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 0 auto 3px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  color: var(--accent);
+}
+.sheet tbody .c-name .nm { display: block; line-height: 1.25; }
+.sheet tbody .c-name.me .avatar { background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.sheet tbody .c-name.me .nm { color: var(--accent); }
+
+/* 칸: 둥근 타일, 안 되는 시간은 ✕ */
+.box { height: 22px; }
+.box .chk {
+  display: block;
+  width: 24px;
+  height: 22px;
+  margin: 0 auto;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  position: relative;
+  transition: background .1s, transform .1s;
+}
+.box.sat .chk { background: color-mix(in srgb, var(--sat) 10%, var(--panel)); }
+.box.sun .chk { background: color-mix(in srgb, var(--sun) 9%, var(--panel)); }
+.box.on .chk { background: color-mix(in srgb, var(--deep) 70%, var(--accent)); }
+.box.on .chk::before, .box.on .chk::after {
   content: "";
   position: absolute;
-  left: 4px;
-  top: 0;
-  width: 4px;
-  height: 9px;
-  border: solid var(--on-accent);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
+  left: 50%;
+  top: 50%;
+  width: 11px;
+  height: 2px;
+  border-radius: 2px;
+  background: #fff;
+  transform: translate(-50%, -50%) rotate(45deg);
 }
+.box.on .chk::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.box.no .chk { opacity: .55; }
 .box.edit { cursor: pointer; touch-action: manipulation; }
-.box.edit:hover .chk { border-color: var(--accent); }
+.box.edit:hover .chk { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; }
+.box.edit:active .chk { transform: scale(.9); }
 
 /* 칸 메모 */
 .sheet-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -408,11 +434,13 @@ button.primary {
 .box.has-note::after {
   content: "";
   position: absolute;
-  top: 0;
-  right: 0;
-  border-style: solid;
-  border-width: 0 8px 8px 0;
-  border-color: transparent #e0577a transparent transparent;
+  top: -2px;
+  right: calc(50% - 14px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e0577a;
+  box-shadow: 0 0 0 2px var(--panel);
 }
 .sheet.note-mode .box.edit { cursor: text; }
 .note-pop {

@@ -488,8 +488,9 @@ function render() {
   const verdict = [];
   for (let d = 1; d <= days; d++) {
     if (!voters.length) { verdict[d] = { text: "", no: false }; continue; }
-    const ok = t("slots").filter((_, s) => voters.every((p) => !p.slots.has(`${d}-${s}`)));
-    verdict[d] = ok.length ? { text: ok.join("\n"), no: false } : { text: t("verdict.none"), no: true };
+    const flags = t("slots").map((_, s) => voters.every((p) => !p.slots.has(`${d}-${s}`)));
+    const ok = t("slots").filter((_, s) => flags[s]);
+    verdict[d] = ok.length ? { text: ok.join("\n"), no: false, slots: flags } : { text: t("verdict.none"), no: true };
   }
   const wdOf = (d) => new Date(year, month - 1, d).getDay();
   const dayCls = (d) => (wdOf(d) === 6 ? " sat" : wdOf(d) === 0 ? " sun" : "") + (verdict[d].no ? " no" : "");
@@ -498,25 +499,36 @@ function render() {
   table.textContent = "";
   const thead = el("thead");
 
+  // 머리 줄: 날짜 + 요일을 한 칸에
   const r1 = el("tr", "days");
   const h1 = el("th", "c-head", t("ym", year, month));
   h1.colSpan = 2;
   r1.appendChild(h1);
-  for (let d = 1; d <= days; d++) r1.appendChild(el("th", "d" + dayCls(d), String(d)));
+  for (let d = 1; d <= days; d++) {
+    const th = el("th", "d" + dayCls(d));
+    th.append(el("span", "dn", String(d)), el("span", "wd", t("weekdays")[wdOf(d)]));
+    r1.appendChild(th);
+  }
 
-  const r2 = el("tr", "wd");
-  const h2 = el("th", "c-head", t("table.weekday"));
-  h2.colSpan = 2;
-  r2.appendChild(h2);
-  for (let d = 1; d <= days; d++) r2.appendChild(el("th", "d" + dayCls(d), t("weekdays")[wdOf(d)]));
-
+  // 판정 줄: 시간대마다 작은 칩 (전원 가능하면 채워짐)
   const r3 = el("tr", "verdict");
   const h3 = el("th", "c-head", t("table.verdict"));
   h3.colSpan = 2;
   r3.appendChild(h3);
-  for (let d = 1; d <= days; d++) r3.appendChild(el("td", "d" + (verdict[d].no ? " no" : ""), verdict[d].text));
+  for (let d = 1; d <= days; d++) {
+    const v = verdict[d];
+    const td = el("td", "d" + (v.no ? " no" : ""));
+    td.dataset.ok = v.text;
+    if (v.no) {
+      td.appendChild(el("span", "none", t("verdict.none")));
+    } else if (v.slots) {
+      td.title = v.text.replace(/\n/g, " · ");
+      t("slotsShort").forEach((ch, s) => td.appendChild(el("span", "v" + (v.slots[s] ? " ok" : ""), ch)));
+    }
+    r3.appendChild(td);
+  }
 
-  thead.append(r1, r2, r3);
+  thead.append(r1, r3);
 
   const tbody = el("tbody");
   for (const p of rows) {
@@ -524,7 +536,7 @@ function render() {
       const tr = el("tr", s === 0 ? "first" : "");
       if (s === 0) {
         const nameCell = el("th", "c-name" + (p.isMe ? " me" : ""));
-        nameCell.appendChild(el("span", "", p.name));
+        nameCell.append(el("span", "avatar", [...p.name][0] || "?"), el("span", "nm", p.name));
         nameCell.rowSpan = SLOT_COUNT;
         if (!p.isMe && state.event.ownerUid === state.uid) {
           const kick = el("button", "kick", t("owner.kick"));
@@ -537,7 +549,8 @@ function render() {
       tr.appendChild(el("th", "c-slot", slotName));
       for (let d = 1; d <= days; d++) {
         const key = `${d}-${s}`;
-        const td = el("td", "box" + (p.slots.has(key) ? " on" : "") + (p.isMe ? " edit" : "") + (verdict[d].no ? " no" : ""));
+        const wk = wdOf(d) === 6 ? " sat" : wdOf(d) === 0 ? " sun" : "";
+        const td = el("td", "box" + (p.slots.has(key) ? " on" : "") + (p.isMe ? " edit" : "") + (verdict[d].no ? " no" : "") + wk);
         if (p.isMe) td.dataset.key = key;
         const note = p.notes[key];
         if (note) {
